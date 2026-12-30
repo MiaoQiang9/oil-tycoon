@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="UTF-8" />
+<div id="app"></div>
+<script type="module">
+  import { createApp } from 'vue'
+  import { createPinia } from 'pinia'
+  import App from '../src/ui/App.vue'
+  import '../src/ui/town.scss'
+  import GameCanvas from '../src/ui/components/GameCanvas.vue'
+  import { OilFieldScene } from '../src/game/scenes/OilFieldScene'
+  import { useHud } from '../src/stores/hud'
+  import '../src/style.scss'
+
+  const original = OilFieldScene.prototype.create
+  window.points = []
+  OilFieldScene.prototype.create = function () {
+    original.call(this)
+    window.controls = this.controls
+    this.game.events.on('field-point', (p) => window.points.push(p))
+  }
+  let app
+  window.mountGame = () => {
+    const pinia = createPinia()
+    app = location.search.includes('m4') ? createApp(App).use(pinia) : createApp(GameCanvas, {
+      setup: location.search.includes('m3')
+        ? undefined
+        : location.search.includes('legacy')
+          ? { legacy: true }
+          : {},
+    }).use(pinia)
+    app.mount('#app')
+    window.hud = useHud(pinia)
+  }
+  window.unmountGame = () => app.unmount()
+  window.mountGame()
+</script>
