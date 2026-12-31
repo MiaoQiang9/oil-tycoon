@@ -1,17 +1,18 @@
+import { createEffects, effectsKey } from './effects'
 import { onBeforeUnmount, provide, reactive, watch, type InjectionKey, type Ref } from 'vue'
 import prairie from '../audio/prairie.mp3'
 import wind from '../audio/wind.mp3'
 import { useHud } from '../stores/hud'
 
 const key = 'oil.audio.v1'
-type Levels = { music: number; wind: number; muted: boolean }
+type Levels = { music: number; wind: number; effects: number; muted: boolean }
 export const soundKey: InjectionKey<Levels> = Symbol('sound')
 
 function read(): Levels {
-  const levels = { music: 32, wind: 22, muted: false }
+  const levels = { music: 32, wind: 22, effects: 55, muted: false }
   try {
     const stored = JSON.parse(localStorage.getItem(key) ?? '{}')
-    for (const k of ['music', 'wind'] as const) {
+    for (const k of ['music', 'wind', 'effects'] as const) {
       if (Number.isInteger(stored[k]) && stored[k] >= 0 && stored[k] <= 100) levels[k] = stored[k]
     }
     levels.muted = stored.muted === true
@@ -26,6 +27,12 @@ export function provideSound(inField: Ref<boolean>) {
   const hud = useHud()
   const levels = reactive(read())
   provide(soundKey, levels)
+  const effects = createEffects()
+  provide(effectsKey, effects)
+  function click(e: MouseEvent) {
+    if (e.target instanceof Element && e.target.closest('button:enabled')) effects.play('click')
+  }
+  window.addEventListener('click', click, true)
   watch(levels, () => {
     try {
       localStorage.setItem(key, JSON.stringify(levels))
@@ -61,12 +68,14 @@ export function provideSound(inField: Ref<boolean>) {
     }
   }
   function sync() {
+    effects.volume(document.hidden || levels.muted ? 0 : levels.effects)
     const paused = inField.value && (hud.paused || !!hud.result)
     const quiet = inField.value && hud.panel && !['调度', '合同'].includes(hud.panel)
     update(music, paused ? 0 : levels.music * (quiet ? 0.5 : 1))
     update(breeze, inField.value && !paused && !quiet ? levels.wind : 0)
   }
   function activate() {
+    effects.activate()
     activated = true
     sync()
   }
@@ -75,6 +84,8 @@ export function provideSound(inField: Ref<boolean>) {
   window.addEventListener('keydown', activate, true)
   document.addEventListener('visibilitychange', sync)
   onBeforeUnmount(() => {
+    window.removeEventListener('click', click, true)
+    effects.destroy()
     window.removeEventListener('pointerdown', activate, true)
     window.removeEventListener('keydown', activate, true)
     document.removeEventListener('visibilitychange', sync)
@@ -85,4 +96,6 @@ export function provideSound(inField: Ref<boolean>) {
       player.load()
     }
   })
+  sync()
+  return effects
 }

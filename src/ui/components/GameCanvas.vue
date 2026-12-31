@@ -2,7 +2,8 @@
 import SceneLoading from './SceneLoading.vue'
 import SoundControls from './SoundControls.vue'
 import CashBalance from './CashBalance.vue'
-import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
+import { effectsKey } from '../../runtime/effects'
+import { inject, ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { money, barrels, rules, economy } from '../../sim/field'
 import { routes } from '../../sim/transport'
 import type { Route, Setup } from '../../sim/field'
@@ -23,6 +24,7 @@ const props = defineProps<{
   noticeText?: string
 }>()
 const emit = defineEmits<{ menu: []; town: []; home: [] }>()
+const effects = inject(effectsKey, undefined)
 const config = props.setup?.config ?? rules
 function home() {
   session?.checkpoint()
@@ -85,6 +87,7 @@ function launch(setup: Setup, restore?: Recovered) {
     () => {
       fieldReady.value = true
     },
+    effects,
   )
   saved()
 }

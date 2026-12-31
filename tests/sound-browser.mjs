@@ -28,6 +28,12 @@ try {
   page.on('pageerror', (error) => errors.push(error.message))
   await page.addInitScript(() => {
     window.players = []
+    window.effects = []
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer) window.effects.push({ offset: args[1], loop: this.loop })
+      return start.apply(this, args)
+    }
     window.Audio = class extends Audio {
       constructor(...args) {
         super(...args)
@@ -60,6 +66,8 @@ try {
   await page.keyboard.press('Escape')
   await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '公告栏')
   await button('科技工坊')
+  await page.waitForFunction(() => window.effects.some(e => e.offset === 0.07))
+  assert.ok(await page.evaluate(() => window.effects.some(e => e.offset === 0.38)))
   await button('岩石钻头')
   await button('查看钻探速度')
   await button('升级')
@@ -105,6 +113,8 @@ try {
   await page.waitForFunction(
     () => JSON.parse(localStorage.getItem('oil.round'))?.state.surveys?.[0]?.found === 1,
   )
+  await page.waitForFunction(() => window.effects.some(e => e.offset === 4.54 && !e.loop))
+  assert.ok(await page.evaluate(() => window.effects.some(e => e.loop && e.offset === 6.84)))
   await page.screenshot({ path: shot('m5-oil') })
   await page.waitForFunction(() => window.players.every((p) => p.loop && p.currentTime > 0.1))
   await page.evaluate(() =>
@@ -130,7 +140,9 @@ try {
   assert.equal(await page.evaluate(() => window.players[0].volume), 0.01)
   await button('全部静音')
   await waitFor(false, false)
+  const count = await page.evaluate(() => window.effects.length)
   await button('取消静音')
+  assert.equal(await page.evaluate(() => window.effects.length), count)
   await waitFor(true, true)
   await page.screenshot({ path: shot('m5-sound') })
   await page.keyboard.press('Escape')
@@ -154,11 +166,13 @@ try {
   await waitFor(true, false)
   await button('声音设置')
   await page.getByRole('slider', { name: '环境音效' }).press('End')
+  await page.getByRole('slider', { name: '操作音效' }).press('Home')
   await page.reload()
   await waitFor(false, false)
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('oil.audio.v1'))), {
     music: 1,
     wind: 100,
+    effects: 0,
     muted: false,
   })
   assert.equal((await workshopState()).levels[0], 2)
@@ -166,6 +180,8 @@ try {
   await button('声音设置')
   assert.equal(await page.getByRole('slider', { name: '背景音乐' }).inputValue(), '1')
   assert.equal(await page.getByRole('slider', { name: '环境音效' }).inputValue(), '100')
+  assert.equal(await page.getByRole('slider', { name: '操作音效' }).inputValue(), '0')
+  assert.equal(await page.evaluate(() => window.effects.length), 0)
   assert.deepEqual(errors, [])
   console.log('高分屏坐标、音频解码、播放、音量、静音、暂停、场景切换和偏好保存通过')
 } finally {

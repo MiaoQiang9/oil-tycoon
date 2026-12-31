@@ -6,8 +6,8 @@ const levels = inject(soundKey, null)
 const root = ref<HTMLElement>()
 const toggle = ref<HTMLButtonElement>()
 const open = ref(false)
-const silent = computed(() => levels?.muted || (!levels?.music && !levels?.wind))
-const channels = { music: '背景音乐', wind: '环境音效' }
+const silent = computed(() => levels?.muted || (!levels?.music && !levels?.wind && !levels?.effects))
+const channels = { music: '背景音乐', wind: '环境音效', effects: '操作音效' }
 function outside(e: Event) {
   if (!root.value?.contains(e.target as Node)) close()
 }

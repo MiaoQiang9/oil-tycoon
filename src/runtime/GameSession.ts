@@ -1,3 +1,5 @@
+import type { Effects } from './effects'
+import { fieldSounds } from './fieldSounds'
 import { FieldController, type Panel, type Tool } from './FieldController'
 import type { Field, Setup, Route } from '../sim/field'
 import type { Saves, Recovered } from './Saves'
@@ -41,6 +43,7 @@ export class GameSession {
   private controls: FieldController
   private readonly game: Phaser.Game
   private readonly resize: ResizeObserver
+  private updateSounds?: ReturnType<typeof fieldSounds>
   private disposed = false
   private skipFrame = false
   private sincePublish = 0
@@ -94,8 +97,10 @@ export class GameSession {
     private saved?: () => void,
     private bridge?: CampaignBridge,
     ready?: () => void,
+    private effects?: Effects,
   ) {
     this.controls = new FieldController(() => this.sync(), setup, bridge?.field ?? restored?.field)
+    if (effects) this.updateSounds = fieldSounds(this.controls.field, effects)
     if (bridge?.clock) {
       this.controls.seq = bridge.clock.seq
       this.clock.restore(bridge.field.step, bridge.clock.speed, bridge.clock.remainder)
@@ -166,6 +171,7 @@ export class GameSession {
       f = c.field
     if (f.result) c.panel = ''
     else if (c.guide && f.sold && !c.panel) c.panel = '首单'
+    this.updateSounds?.(this.clock.snapshot.paused || this.frozen || document.hidden, c.note)
     const marker = [
       f.actions.length,
       !!f.surveying,
@@ -252,6 +258,7 @@ export class GameSession {
 
   destroy() {
     if (this.disposed) return
+    this.effects?.machinery('off')
     this.disposed = true
     clearInterval(this.interval)
     window.removeEventListener('pagehide', this.persist)

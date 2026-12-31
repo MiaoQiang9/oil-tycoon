@@ -41,7 +41,7 @@ const destination = computed(() => {
     : undefined
 })
 const bridge = shallowRef<CampaignBridge>()
-provideSound(computed(() => mode.value === '独立局' || (mode.value === '战役' && !!bridge.value)))
+const effects = provideSound(computed(() => mode.value === '独立局' || (mode.value === '战役' && !!bridge.value)))
 const clock = shallowRef(saves.candidate?.clock)
 const seed = ref(''),
   warning = ref(saves.warning),
@@ -156,6 +156,11 @@ function act(cmd: Parameters<Campaign['act']>[0]) {
   const campaign = c.value!
   try {
     campaign.act(cmd, campaign.revision)
+    if (cmd.kind === '购买') effects.play('ratchet')
+    if (cmd.kind === '选地') {
+      effects.play(campaign.phase === '成交' ? 'gavel' : cmd.id ? 'bid' : 'stamp')
+    }
+    if (cmd.kind === '确认') effects.play('reward')
     if (cmd.kind !== '购买') page.value = ''
     confirm.value = error.value = ''
     clock.value = undefined
@@ -182,6 +187,7 @@ const scene = computed<keyof typeof art>(() => {
   if (inTown.value) return '小镇'
   return '账本'
 })
+watch(() => page.value === '公告栏' ? '公告栏' : scene.value, () => effects.play('page'))
 const loading = ref(false)
 const failed = ref(false)
 const retry = ref(0)
