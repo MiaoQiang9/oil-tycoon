@@ -18,6 +18,22 @@ pnpm dev
 
 游戏存档保存在当前浏览器的本地存储中，不随 Git 仓库同步。
 
+## GitHub Pages 部署
+
+[在线试玩](https://miaoqiang9.github.io/oil-tycoon/) · [部署记录](https://github.com/MiaoQiang9/oil-tycoon/actions/workflows/pages.yml)
+
+仓库 Settings → Pages 的 Source 选择 GitHub Actions。推送到 main 后，[工作流](.github/workflows/pages.yml)按锁文件安装依赖，执行类型检查、单元测试、生产构建和 Chrome 子路径测试。全部通过后，仅发布 dist 目录。只改 Markdown 时跳过发布。需要重新部署时，在 Actions 中选择 Deploy game to GitHub Pages → Run workflow → main。
+
+本地先执行 `pnpm build`，再用 `pnpm test:pages` 在 /oil-tycoon/ 下验证。以下 PowerShell 命令可直接检查线上版本，测试使用独立浏览器上下文，不影响个人存档。
+
+```powershell
+$env:PAGES_URL = 'https://miaoqiang9.github.io/oil-tycoon/'
+pnpm test:pages
+Remove-Item Env:PAGES_URL
+```
+
+本地开发地址与线上网站的存档互相独立。回滚时在 main 上用 `git revert` 撤销有问题的提交并推送，等待工作流重新发布。
+
 ## 跨电脑开发
 
 换电脑前提交改动并运行 `git push`。在已经克隆过的电脑上，先运行 `git pull --ff-only`，再运行 `pnpm install --frozen-lockfile`。
@@ -63,6 +79,6 @@ pnpm test:safari
 
 ## 开发进度
 
-查看 [开发方案与验收记录](GAME_PLAN.md) 和 [M4 任务清单](openspec/changes/add-five-round-campaign/tasks.md)。M5 美术与体验优化进行中，已完成油田美术、动画、声音、首轮数值平衡与性能优化（8/10）。Chrome、Edge 和 WebKit 回归通过，待 macOS Safari 真机验收。
+查看 [开发方案与验收记录](GAME_PLAN.md) 和 [M4 任务清单](openspec/changes/add-five-round-campaign/tasks.md)。M5 美术与体验优化进行中，已完成油田美术、动画、声音、首轮数值平衡、性能优化和 GitHub Pages 部署验证（9/10）。Chrome、Edge 和 WebKit 回归通过，待 macOS Safari 真机验收。
 
 新局扫描 $60、建罐 $120，马车每秒 50 米。建议先买一辆，井口经常满仓时再扩充车队。有储罐时，自动模式在最后 60 秒忽略最低价，优先清仓。旧存档继续使用创建时的经济规则。

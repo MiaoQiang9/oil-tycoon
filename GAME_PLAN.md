@@ -2,7 +2,7 @@
 
 暂定名，独立设计地图、角色、美术、界面、文案和数值。首发目标为桌面浏览器、中文、单人离线模拟。构建产物可部署到静态站点，首次加载后无须服务端参与计算。以下数值均为试玩假设。
 
-**当前进度**　M4（v0.5）已通过验收。[五轮战役清单](openspec/changes/add-five-round-campaign/tasks.md)已完成 29/29。可在教学弹窗、独立局顶栏或本地存档页进入五轮战役。M5 进行中，已完成美术、动画、声音、首轮数值平衡和性能优化 8/10 项，浏览器兼容性测试进行中，Chrome、Edge 和 WebKit 回归通过，待 macOS Safari 真机验收。
+**当前进度**　M4（v0.5）已通过验收。[五轮战役清单](openspec/changes/add-five-round-campaign/tasks.md)已完成 29/29。可在教学弹窗、独立局顶栏或本地存档页进入五轮战役。M5 进行中，已完成美术、动画、声音、首轮数值平衡、性能优化和 GitHub Pages 部署验证 9/10 项，浏览器兼容性测试进行中，Chrome、Edge 和 WebKit 回归通过，待 macOS Safari 真机验收。
 
 ## 快速导航
 
@@ -584,7 +584,7 @@ const oil = 12500    // 12.5 桶，以千分之一桶为单位
 - [x] 调整游戏数值平衡
 - [x] 优化性能
 - [ ] 完成浏览器兼容性测试（Chrome、Edge 已实测，macOS Safari 待真机验收）
-- [ ] 打包并验证部署
+- [x] 打包并验证部署
 
 **验收目标**　可在目标浏览器访问静态部署版本并完整游玩。
 
@@ -768,3 +768,8 @@ const oil = 12500    // 12.5 桶，以千分之一桶为单位
 - 回归覆盖生产包首屏和音频、开发测试页的拖管与采油、暂停与倍速、三轮重挂载、调度、铁路合同、存档恢复、五轮战役和穿岩。桌面窗口包含 1024×768、1280×720、1600×900。额外用 1440×900、设备像素比 2 核对扫描坐标与音量面板边界。
 - Windows WebKit 27.2 在 MP3 原生循环时回到零秒后保持暂停。修复后只在回到零秒且播放器暂停时重新核对游戏、静音和页面可见状态。两个 WebKit 样本和四个 Chrome / Edge 样本均通过循环、独立音量、静音、切后台及刷新恢复测试。
 - [Playwright 的 WebKit 与 Safari 有差异](https://playwright.dev/docs/browsers#webkit)。[原生脚本](tests/native-browser.mjs)通过 SafariDriver 测试生产包的画布、拖管、首单、读档、静音偏好和拍卖入口。脚本流程已用 ChromeDriver 144 验证。仍需在 Mac 运行 pnpm test:safari，并确认中文排版、触控板拖动、真实音频循环和切换标签页后的恢复。复测步骤见 [README](README.md#桌面浏览器兼容性)。
+
+### M5 · GitHub Pages 部署（9/10）
+
+- [首次发布](https://github.com/MiaoQiang9/oil-tycoon/actions/runs/52883536304)通过类型检查、50 项单元测试、生产构建及 Chrome 子路径测试。部署与回滚见 [README](README.md#github-pages-部署)。
+- Windows Chrome 159、Edge 159 和 WebKit 27.2 在本地子路径和[线上站点](https://miaoqiang9.github.io/oil-tycoon/)均通过教学扫描、双轨音频循环、暂停恢复、战役切换、刷新继续和音量偏好检查。仍待 macOS Safari 真机验收。
