@@ -4,11 +4,13 @@ import { preview } from 'vite'
 
 const pages = process.argv.includes('--pages')
 const live = pages && process.env.PAGES_URL
-const server = live ? null : await preview({
-  base: pages ? '/oil-tycoon/' : '/',
-  appType: 'mpa',
-  preview: { host: '127.0.0.1', port: 0 },
-})
+const server = live
+  ? null
+  : await preview({
+      base: pages ? '/oil-tycoon/' : '/',
+      appType: 'mpa',
+      preview: { host: '127.0.0.1', port: 0 },
+    })
 const url = live || server.resolvedUrls.local[0]
 console.log(url)
 const browser = await launchBrowser()
@@ -50,12 +52,17 @@ try {
   const box = await page.locator('canvas').boundingBox()
   assert.ok(Math.abs(box.width - 1440) < 2 && Math.abs(box.y - 45) < 2)
   assert.equal(await page.evaluate(() => devicePixelRatio), 2)
-  await button('扫描')
-  await page.mouse.click(box.x + box.width / 2, box.y + (box.height * 2) / 3)
+  await button('探测')
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 3)
   await page.waitForFunction(() => {
-    const scan = JSON.parse(localStorage.getItem('oil.round'))?.state.scans[0]
-    return scan && Math.abs(scan.x - 320) <= 1 && Math.abs(scan.depth - 120) <= 1
+    const scan = JSON.parse(localStorage.getItem('oil.round'))?.state.surveys?.[0]
+    return scan && Math.abs(scan.x - 320) <= 1 && scan.found === undefined
   })
+  await page.screenshot({ path: shot('m5-surveyor') })
+  await page.waitForFunction(
+    () => JSON.parse(localStorage.getItem('oil.round'))?.state.surveys?.[0]?.found === 1,
+  )
+  await page.screenshot({ path: shot('m5-oil') })
   await page.waitForFunction(() => window.players.every((p) => p.loop && p.currentTime > 0.1))
   await page.evaluate(() =>
     window.players.forEach((p) => {
@@ -99,7 +106,7 @@ try {
   await waitFor(false, false)
   await button('继续')
   await waitFor(true, true)
-  await button('五轮战役')
+  await button('进入小镇')
   await waitFor(true, false)
   await button('声音设置')
   await page.getByRole('slider', { name: '环境音效' }).press('End')
@@ -110,6 +117,7 @@ try {
     wind: 100,
     muted: false,
   })
+  await button('继续独立局')
   await button('继续游戏')
   await button('声音设置')
   assert.equal(await page.getByRole('slider', { name: '背景音乐' }).inputValue(), '1')

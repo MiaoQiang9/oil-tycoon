@@ -38,8 +38,7 @@ p.on('pageerror', (e) => {
 const button = (name) => p.getByRole('button', { name, exact: typeof name === 'string' })
 const click = (name) => button(name).click()
 const save = () => p.evaluate(() => JSON.parse(localStorage.getItem('oil.campaign.v1')).state)
-const snap = async (label) =>
-  p.screenshot({ path: shot('m4-' + label), fullPage: true })
+const snap = async (label) => p.screenshot({ path: shot('m4-' + label), fullPage: true })
 const resume = async () => {
   const before = await save()
   await p.reload()
@@ -64,14 +63,24 @@ async function auction(active = false) {
     await click('确认参拍')
   }
   if (active) {
-    await click(/接受起价/)
+    await p.locator('.lot').first().click()
+    await p.getByText('你 · 旷野油商').waitFor()
+    await click('模式选择')
     await resume()
     await snap('auction')
   }
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 16; i++) {
+    await p.waitForFunction(
+      () => {
+        const s = JSON.parse(localStorage.getItem('oil.campaign.v1')).state
+        return s.phase === '成交' || s.auction.turn === 0
+      },
+      null,
+      { timeout: 30000 },
+    )
     const state = await save()
     if (state.phase === '成交') break
-    await click(state.auction.turn ? '快进至我方或成交' : '退出本地块')
+    await p.locator('.lot[data-owner="-1"]:enabled').first().click()
   }
   await click(/开始开采/)
   await button('暂停').waitFor()
@@ -87,10 +96,12 @@ async function leave() {
 }
 try {
   await p.goto(dev.resolvedUrls.local[0] + 'tests/fixture.html?m4')
-  await p.getByRole('dialog').getByText('五轮战役').click()
+  await p.getByRole('dialog').getByRole('button', { name: '进入小镇' }).click()
+  await click('模式选择')
   const old = await p.evaluate(() => localStorage.getItem('oil.round'))
   await p.getByLabel('战役种子').fill('314')
   await click('新建战役')
+  await click('确认替换战役')
   await snap('town')
   await shop('勘探范围')
   await auction(true)
@@ -107,8 +118,8 @@ try {
     const current = await p.evaluate(() => window.counts())
     if (counts) assert.deepEqual(current, counts)
     counts = current
-    if (i === 5) {
-      await p.evaluate(() => {
+    if (i === 1 || i === 5) {
+      await p.evaluate((i) => {
         const c = window.controls,
           f = c.field
         const pool = [...f.deposits].sort((a, b) => b.oil - a.oil)[0]
@@ -119,11 +130,18 @@ try {
         cmd({ kind: '建井', at: { x: pool.x, depth: 0 } })
         cmd({ kind: '铺管', well: 0, version: 1, at: { x: pool.x, depth: pool.depth } })
         cmd({ kind: '买车' })
+        if (i === 1) {
+          f.advance(f.left - 10)
+          c.cancel()
+          return
+        }
         cmd({ kind: '买车' })
         while (f.left && !f.order) f.advance(1)
         if (!f.order) throw Error('没有合同')
         c.cancel()
-      })
+      }, i)
+    }
+    if (i === 5) {
       await p.locator('.rail').click()
       await click('接受合同')
       await click('分配履约车')

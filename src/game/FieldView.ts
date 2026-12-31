@@ -1,3 +1,6 @@
+import { surveyor } from './survey'
+import { contour } from '../sim/reservoir'
+import { surveySteps } from '../sim/field'
 import { buildingArt } from './buildings'
 import { drawWagon, drillHead } from './motion'
 import type Phaser from 'phaser'
@@ -20,6 +23,7 @@ export class FieldView {
   private used = 0
   private wagonPositions: number[] = []
   private lastStep = -1
+  private completed = 0
   private lastScans = -1
   private lastResult = false
   private travel: number[] = []
@@ -87,11 +91,16 @@ export class FieldView {
   }
 
   private geology(f: FieldController['field']) {
+    // Leave a small air pocket so even a newly discovered pool has a visible meniscus.
+    const heights = f.deposits.map((d, i) =>
+      Math.ceil((3.4 * d.ry * d.oil) / f.layout.pools[i].oil),
+    )
     const key = [
       f.scans.length,
+      this.completed,
       ...f.layout.rocks.map((r) => r.revealed),
       !!f.result,
-      ...f.deposits.map((d) => d.revealed + ':' + !!d.oil),
+      ...f.deposits.map((d, i) => d.revealed + ':' + heights[i]),
     ].join('/')
     if (key === this.signature) return
     this.signature = key
@@ -105,6 +114,13 @@ export class FieldView {
     if (!f.result) {
       ctx.fillStyle = 'rgba(30,19,36,.34)'
       ctx.fillRect(0, SURFACE, 1280, 360)
+      for (const job of f.surveys) {
+        if (job.found === undefined) continue
+        const left = 2 * (job.x - f.config.radius)
+        ctx.clearRect(left, SURFACE, f.config.radius * 4, 360)
+        ctx.fillStyle = job.found ? '#91f3d1' : '#ffcf87'
+        ctx.fillRect(left, SURFACE, f.config.radius * 4, 3)
+      }
       for (const p of f.scans) {
         ctx.beginPath()
         ctx.arc(X(p), Y(p), f.config.radius * 2, 0, Math.PI * 2)
@@ -141,7 +157,8 @@ export class FieldView {
       }
       ctx.restore()
     }
-    for (const d of [...f.deposits, ...f.layout.rocks]) {
+    for (const [i, d] of [...f.deposits, ...f.layout.rocks].entries()) {
+      if (!d.revealed && !f.result && !f.scans.length) continue
       ctx.save()
       if (!d.revealed && !f.result) {
         ctx.beginPath()
@@ -155,8 +172,9 @@ export class FieldView {
         y = Y(d)
       ctx.setLineDash([])
       ctx.beginPath()
-      ctx.ellipse(x, y, 2 * d.rx, 2 * d.ry, 0, 0, Math.PI * 2)
+
       if (!('oil' in d)) {
+        ctx.ellipse(x, y, 2 * d.rx, 2 * d.ry, 0, 0, Math.PI * 2)
         ctx.fillStyle = '#45414a'
         ctx.strokeStyle = '#bdaba0'
         ctx.fill()
@@ -175,23 +193,29 @@ export class FieldView {
         ctx.restore()
         continue
       }
-      ctx.fillStyle = d.oil ? '#211b28' : '#61382d'
+      const pool = f.deposits[i]
+      for (const p of contour(pool)) ctx.lineTo(X(p), Y(p))
+      ctx.closePath()
+      const top = y - 2 * d.ry,
+        bottom = y + 2 * d.ry
+      const level = bottom - heights[i]
+      const air = ctx.createLinearGradient(0, top, 0, bottom)
+      air.addColorStop(0, '#72aabe')
+      air.addColorStop(1, '#e7fcff')
+      ctx.fillStyle = air
       ctx.fill()
-      ctx.lineWidth = 3
-      ctx.strokeStyle = '#f7b658'
+      ctx.lineWidth = 4
+      ctx.lineJoin = 'round'
+      ctx.strokeStyle = '#edaf65'
       ctx.stroke()
       ctx.clip()
-      ctx.fillStyle = '#726577'
-      for (let j = 0; j < 18; j++) {
-        ctx.beginPath()
-        ctx.arc(
-          x + d.rx * Math.sin(j * 17) * 1.65,
-          y + d.ry * Math.cos(j * 11) * 1.45,
-          1 + (j % 3),
-          0,
-          Math.PI * 2,
-        )
-        ctx.fill()
+      ctx.fillStyle = '#0a0b10'
+      ctx.fillRect(x - 2 * d.rx, level, 4 * d.rx, bottom - level)
+      if (pool.oil) {
+        ctx.fillStyle = '#fff6ce'
+        ctx.fillRect(x - 2 * d.rx, level - 1, 4 * d.rx, 2)
+        ctx.fillStyle = '#434353'
+        ctx.fillRect(x - 2 * d.rx, level + 1, 4 * d.rx, 2)
       }
       ctx.restore()
     }
@@ -216,6 +240,7 @@ export class FieldView {
       this.lastScans !== f.scans.length ||
       this.lastResult !== !!f.result
     ) {
+      this.completed = f.surveys.length - Number(!!f.surveying)
       this.geology(f)
       this.lastScans = f.scans.length
       this.lastResult = !!f.result
@@ -282,14 +307,19 @@ export class FieldView {
       const x = wagon.x - (this.travel[i] ?? 0) * (1 - fraction / STEP)
       drawWagon(g, wagon, time, f.config.transferMs, x * 2)
     })
+    const job = f.surveying
+    if (job && !f.result)
+      surveyor(
+        g,
+        job.x * 2,
+        f.config.radius * 2,
+        (f.step - job.start + fraction / STEP) / surveySteps,
+      )
     const cmd = c.preview
     if (cmd) {
       const color = f.quote(cmd).error ? 0xff5533 : 0x98ffb9
-      if (cmd.kind === '扫描') {
-        g.fillStyle(color, 0.15).fillCircle(X(cmd.at), Y(cmd.at), f.config.radius * 2)
-        g.lineStyle(2, color).strokeCircle(X(cmd.at), Y(cmd.at), f.config.radius * 2)
-        g.lineStyle(2, color).strokeCircle(X(cmd.at), Y(cmd.at), 6)
-      } else if (cmd.kind === '建罐') this.tank(X(cmd.at), 0, color)
+      if (cmd.kind === '探测') surveyor(g, X(cmd.at), f.config.radius * 2, -1, color)
+      else if (cmd.kind === '建罐') this.tank(X(cmd.at), 0, color)
       else if (cmd.kind === '建井') {
         this.rig(X(cmd.at), color)
         this.line(color, 5, X(cmd.at) - 34, SURFACE, X(cmd.at) + 34, SURFACE)

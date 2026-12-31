@@ -1,5 +1,6 @@
 import {
   Field,
+  surveySteps,
   barrels,
   money,
   rules,
@@ -13,14 +14,14 @@ import {
 import { fine } from '../sim/rail'
 import { eta } from '../sim/transport'
 export type Panel = '调度' | '撤场' | '合同' | '帮助' | '新局' | '入门' | '首单' | '存档'
-export type Tool = '建井' | '铺管' | '买车' | '扫描' | '建罐' | ''
+export type Tool = '建井' | '铺管' | '买车' | '探测' | '建罐' | ''
 export class FieldController {
   readonly field: Field
   tank = -1
   panel: '' | Panel = ''
   tool: Tool = ''
   selected = -1
-  preview?: Exclude<Command, { kind: '买车' }>
+  preview?: Exclude<Command, { kind: '买车' | '扫描' }>
   dragging = false
   note = ''
   seq = 0
@@ -62,7 +63,7 @@ export class FieldController {
       this.selected = this.field.wells.length - 1
       this.tool = '铺管'
     } else if (cmd.kind === '建罐') this.tank = this.field.tanks.length - 1
-    else if (cmd.kind === '扫描') this.note = '已扫描 · 选择建井，或继续勘探'
+
     this.refresh()
   }
 
@@ -93,7 +94,7 @@ export class FieldController {
 
   move(at: Point) {
     if (this.locked) return
-    if (this.tool === '建井' || this.tool === '建罐' || this.tool === '扫描')
+    if (this.tool === '建井' || this.tool === '建罐' || this.tool === '探测')
       this.preview = { kind: this.tool, at }
     else if (this.dragging && this.preview) this.preview.at = at
     else return
@@ -104,7 +105,7 @@ export class FieldController {
   down(at: Point) {
     if (this.locked) return
     const { wells, tanks } = this.field
-    if (this.tool === '建井' || this.tool === '建罐' || this.tool === '扫描')
+    if (this.tool === '建井' || this.tool === '建罐' || this.tool === '探测')
       return this.commit({ kind: this.tool, at })
     let best = 10,
       well = -1,
@@ -156,8 +157,22 @@ export class FieldController {
     const f = this.field,
       w = f.wells[this.selected]
     const last = f.ledger.at(-1)
-    let hint = f.scans.length ? '选择「建井」，点击地表放置井架' : '选择「扫描」，点击地下寻找油藏'
-    if (this.tool === '扫描') hint = '点击地下扫描 · 半径 ' + f.config.radius + ' 米 · ' + money(f.scanCost)
+    const job = f.surveys.at(-1)
+    const survey =
+      job && job.found === undefined
+        ? '探测中 · 剩余 ' + ((surveySteps - f.step + job.start) / 20).toFixed(1) + ' 秒'
+        : ''
+    let hint =
+      survey ||
+      (job
+        ? job.found
+          ? '发现油藏 · 在黑色油层上方建井'
+          : '未发现油藏 · 换个位置探测'
+        : f.scans.length
+          ? '选择「建井」，点击地表放置井架'
+          : '选择「探测」，在地表派出探测员')
+    if (this.tool === '探测')
+      hint = '点击地表 · 左右各 ' + f.config.radius + ' 米 · 6 秒 · ' + money(f.scanCost)
     else if (this.tool === '建罐')
       hint = '点击地表建罐 · 容量 ' + barrels(f.config.tankSize) + ' 桶 · ' + money(f.tankCost)
     else if (!f.remaining) hint = '油藏已枯竭，马车将运完余油'
@@ -198,7 +213,7 @@ export class FieldController {
     const first = f.ledger.find((e) => e.reason === '售油')
     const guideStep = first
       ? 5
-      : !f.scans.length
+      : !f.scans.length && !f.deposits.some((d) => d.revealed)
         ? 0
         : !f.wells.length
           ? 1
@@ -216,6 +231,7 @@ export class FieldController {
       random: !!f.setup.random,
       guide: this.guide,
       guideStep,
+      survey,
       first: first?.amount ?? 0,
       step: f.step,
       order: order ? { ...order } : null,

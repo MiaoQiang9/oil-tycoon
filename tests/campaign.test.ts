@@ -14,6 +14,7 @@ function action(c: Campaign, kind: '参拍' | '开采' | '结算' | '重试' | '
 function play(c: Campaign, bid = false) {
   if (!c.auction) action(c, '参拍')
   const a = c.auction!
+  if (!(a instanceof Auction)) throw Error('expected sequential replay')
   while (!a.done) {
     c.act(
       {

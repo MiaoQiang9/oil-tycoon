@@ -1,3 +1,5 @@
+import { polygonContact } from './reservoir'
+export const surveySteps = 120
 import { generate, stream, bore, weighted, drilled, rockHit, type Layout } from './geology'
 import { offer, settle, forecast, type Order } from './rail'
 import { STEP } from '../runtime/GameClock'
@@ -55,6 +57,21 @@ export class Field {
   readonly market: Market
   readonly deposits: ReturnType<typeof deposits>
   scans: Point[] = []
+  surveys: { x: number; start: number; found?: number }[] = []
+  get surveying() {
+    const last = this.surveys.at(-1)
+    return last && last.found === undefined ? last : undefined
+  }
+  private completeSurvey() {
+    const job = this.surveying
+    if (!job || this.step - job.start < surveySteps) return
+    job.found = 0
+    for (const d of [...this.deposits, ...this.layout.rocks]) {
+      if (Math.abs(d.x - job.x) > this.config.radius) continue
+      if ('oil' in d && d.oil) job.found++
+      d.revealed = true
+    }
+  }
   wells: Well[] = []
   wagons: Wagon[] = []
   tanks: Tank[] = []
@@ -93,6 +110,7 @@ export class Field {
       layout: this.layout,
       deposits: this.deposits,
       scans: this.scans,
+      ...(this.surveys.length ? { surveys: this.surveys } : {}),
       wells: this.wells,
       tanks: this.tanks,
       wagons: this.wagons,
@@ -150,7 +168,16 @@ export class Field {
     if (cmd.kind !== '买车') {
       const { x, depth } = cmd.at
       if (!Number.isFinite(x) || !Number.isFinite(depth)) error = '位置无效'
-      else if (cmd.kind === '扫描') {
+      else if (cmd.kind === '探测') {
+        cost = this.scanCost
+        if (Math.abs(depth) > 10) error = '请在地表放置探测员'
+        else if (x < this.config.radius || x > rules.width - this.config.radius)
+          error = '请避开地图边缘'
+        else if (this.surveying) error = '探测员正在工作'
+        else if (this.left < surveySteps) error = '剩余租期不足 6 秒'
+        else if (this.surveys.some((job) => Math.abs(x - job.x) < 1))
+          error = '此处已探测，请移动位置'
+      } else if (cmd.kind === '扫描') {
         cost = this.scanCost
         if (depth <= 0 || depth > rules.depth || x < 0 || x > rules.width)
           error = '请在地下选择扫描中心'
@@ -280,6 +307,9 @@ export class Field {
     this.processed.add(id)
     this.post(cmd.kind, -cost)
     switch (cmd.kind) {
+      case '探测':
+        this.surveys.push({ x: cmd.at.x, start: this.step })
+        break
       case '扫描':
         this.scans.push({ ...cmd.at })
         break
@@ -324,7 +354,7 @@ export class Field {
         let hit: number | null = null,
           deposit = -1
         for (const [index, d] of this.deposits.entries()) {
-          const distance = contact(from, cmd.at, d)
+          const distance = (this.setup.polygon ? polygonContact : contact)(from, cmd.at, d)
           if (distance !== null && (hit === null || distance < hit)) {
             hit = distance
             deposit = index
@@ -382,7 +412,7 @@ export class Field {
     d.rock = d.deposit = -1
     d.hit = null
     this.deposits.forEach((p, i) => {
-      const m = contact(d.from, d.target, p)
+      const m = (this.setup.polygon ? polygonContact : contact)(d.from, d.target, p)
       if (m !== null && m < (d.hit ?? Infinity)) {
         d.hit = m
         d.deposit = i
@@ -447,7 +477,7 @@ export class Field {
       this.ledger.reduce((a, e) => (e.reason === name ? a - e.amount : a), 0)
     const costs = Object.freeze({
       违约金: amount('违约金'),
-      扫描: amount('扫描'),
+      扫描: amount('扫描') + amount('探测'),
       井架: amount('建井'),
       净管费: amount('铺管') + amount('退还管费'),
       车辆: amount('买车'),
@@ -481,6 +511,7 @@ export class Field {
   advance(steps: number) {
     for (let i = 0; i < steps && !this.result; i++) {
       this.step++
+      if (this.surveying) this.completeSurvey()
       // Only the previously completed network is eligible for this tick.
       produce(this.wells, this.deposits, this.config.flow, this.buffer)
       for (const w of this.wells) if (w.drill) this.construct(w)

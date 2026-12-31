@@ -19,8 +19,12 @@ const props = defineProps<{
   label?: string
   noticeText?: string
 }>()
-const emit = defineEmits<{ menu: [] }>()
+const emit = defineEmits<{ menu: []; town: [] }>()
 const config = props.setup?.config ?? rules
+function town() {
+  session?.checkpoint()
+  emit('town')
+}
 function menu() {
   session?.checkpoint()
   emit('menu')
@@ -49,6 +53,7 @@ let current: Setup = props.setup ??
   candidate?.field.setup ?? {
     m3: true,
     economy: economy.version,
+    polygon: true,
     random: !!saves?.guided,
     seed: saves?.guided ? randomSeed() : rules.seed,
   }
@@ -95,7 +100,7 @@ function newMap() {
     )
       throw Error('地图重复，请更换种子')
     saves?.complete()
-    launch({ m3: true, random: true, seed, economy: economy.version })
+    launch({ m3: true, random: true, seed, economy: economy.version, polygon: true })
   } catch (e) {
     message.value = (e as Error).message
   }
@@ -112,7 +117,7 @@ onMounted(() => {
   if (!start.value) restart()
 })
 const tips = computed(() => [
-  '选择「扫描」，点击地图正中约 120 米深处。每次 ' + money(hud.scanCost) + '。',
+  hud.survey ? '黑色是原油，浅蓝色是抽油后留下的空腔。' : '选择「探测」，点击地图正中央的地表。',
   '选择「建井」，点击油藏正上方地表。',
   '从井口亮点拖到油藏，松开钻探。钻空可从末端续钻。',
   '点击「买车」，马车会自动前往井口。',
@@ -151,7 +156,7 @@ function assign(i: number, key: 'mode' | 'tank' | 'threshold', e: Event) {
 onBeforeUnmount(() => session?.destroy())
 
 const prices = computed<Record<string, string>>(() => ({
-  扫描: money(hud.scanCost),
+  探测: money(hud.scanCost),
   建罐: money(hud.tankCost),
   建井: money(rules.rig),
   铺管: money(rules.pipe) + '/米',
@@ -159,7 +164,7 @@ const prices = computed<Record<string, string>>(() => ({
 }))
 const tools = [
   [
-    '扫描',
+    '探测',
     'M3 19a13 13 0 0 1 26 0M8 19a8 8 0 0 1 16 0M13 19a3 3 0 0 1 6 0M16 19 25 5M6 25h20M10 29h12',
   ],
   ['建井', 'M5 29h22M8 29 15 3h2l7 26M11 19l12 8M21 19 9 27M12 18l8-7M20 18l-8-7M9 11h14M13 3h6'],
@@ -178,7 +183,7 @@ const tools = [
   <main aria-label="赤岩盆地油田">
     <div ref="host" class="field"></div>
     <div v-if="bridge && !hud.panel" class="effects">
-      半径 {{ config.radius }}m · 钻速 {{ config.drillSpeed }}m/s · {{ config.flow / 1000 }}桶/s ·
+      探测 ±{{ config.radius }}m · 钻速 {{ config.drillSpeed }}m/s · {{ config.flow / 1000 }}桶/s ·
       载重 {{ config.capacity / 1000 }}桶 · 装卸 {{ config.transferMs / 1000 }}s · 罐
       {{ config.tankSize / 1000 }}桶 · 奖 {{ money(config.bonus) }}/桶
       {{ setup?.config?.bit ? '· 可穿岩' : '' }}
@@ -186,7 +191,7 @@ const tools = [
     <section v-if="start" class="shade launch">
       <article role="dialog" aria-label="本地存档">
         <h2>旷野油商 <small>本地存档</small></h2>
-        <button @click="menu">五轮战役</button>
+        <button class="town-entry" @click="town">进入小镇</button>　竞拍油田 · 升级工具
         <p v-if="saves?.warning">{{ saves.warning }}</p>
         <template v-if="candidate">
           <h3>
@@ -239,7 +244,7 @@ const tools = [
           <button v-if="!bridge" @click="openMap">
             {{ hud.random ? '#' + hud.seed : '教学油田' }} ▾
           </button>
-          <button v-if="saves" @click="menu">五轮战役</button>
+          <button v-if="saves" class="town-entry" @click="town">进入小镇</button>
           <button v-if="bridge" @click="menu">{{ label }} · 返回</button>
           <button @click="session?.choose('帮助')">帮助</button>
           <SoundControls />
@@ -284,14 +289,6 @@ const tools = [
         </div>
       </header>
       <div v-if="hud.paused && !hud.result" role="status">已暂停</div>
-      <div
-        v-for="d in hud.deposits"
-        :key="d.x"
-        class="deposit"
-        :style="{ left: d.x / 6.4 + '%', top: (240 + d.depth * 2) / 7.2 + '%' }"
-      >
-        {{ barrels(d.oil) }} 桶
-      </div>
       <div class="quote">
         <span>收购站　${{ (hud.price / 100).toFixed(2) }}/桶</span>
         <svg viewBox="0 0 124 30" aria-label="近一分钟油价">
@@ -339,6 +336,7 @@ const tools = [
           v-for="[name, d] in tools"
           :key="name"
           :title="prices[name] || name"
+          :disabled="name === '探测' && !!hud.survey"
           :aria-pressed="hud.tool === name"
           :aria-label="name"
           @mousedown.prevent
@@ -446,16 +444,22 @@ const tools = [
               {{ hud.panel === '入门' ? '开采第一桶油' : '油田手册' }}<small>租期 7 分钟</small>
             </h2>
             <template v-if="hud.panel === '入门'">
-              <p>先用 {{ money(hud.scanCost) }} 扫描地下，再建井、铺管，买一辆马车把油送去出售。</p>
-              <p>第一步，选择「扫描」，点击地图中央约 120 米深处。</p>
+              <p>
+                选择「探测」，花 {{ money(hud.scanCost) }} 在地表中央放置探测员。6
+                秒后查看结果，再建井、铺管、买车。
+              </p>
+              <p>想竞拍油田、升级工具？进入小镇开始五轮战役。独立局单独保存。</p>
               <footer>
-                <button @click="menu">五轮战役</button
+                <button class="town-entry" @click="town">进入小镇</button
                 ><button @click="session?.completeGuide()">跳过教学</button
                 ><button @click="session?.close()">开始教学</button>
               </footer>
             </template>
             <template v-else>
-              <p>扫描地下找油。在地表建井，从亮点拖管。钻空可续钻。</p>
+              <p>
+                在地表放置探测员，6
+                秒后显示范围内的油藏。黑色是原油，浅蓝是空腔。建井后从井口亮点向下拖管。
+              </p>
               <p>
                 斜纹为硬层，每米 $8、每秒 {{ config.drillSpeed / 2 }} 米。{{
                   setup?.config?.bit
@@ -586,7 +590,7 @@ const tools = [
                   履约奖励 <b>+{{ money(hud.result.reward) }}</b>
                 </div>
                 <div v-for="(v, k) in hud.result.costs" :key="k">
-                  {{ k }} <b>−{{ money(v) }}</b>
+                  {{ k === '扫描' ? '探测' : k }} <b>−{{ money(v) }}</b>
                 </div>
                 <div>
                   期末现金 <b>{{ money(hud.cash) }}</b>

@@ -56,7 +56,8 @@ export function restore(raw: string): Recovered {
       typeof c.random === 'boolean' &&
       parseSeed(String(c.seed)) === c.seed &&
       (r.configVersion === 2 ? c.economy === 2 : c.economy === undefined) &&
-      Object.keys(c).every((k) => ['m3', 'random', 'seed', 'economy'].includes(k)),
+      (c.polygon === undefined || c.polygon === true) &&
+      Object.keys(c).every((k) => ['m3', 'random', 'seed', 'economy', 'polygon'].includes(k)),
   )
   check(
     Number.isInteger(s.step) && s.step >= 0 && s.step <= rules.duration && Array.isArray(s.actions),
@@ -72,7 +73,7 @@ export function restore(raw: string): Recovered {
     )
     f.advance(a.step - f.step)
     if (a.kind === 'submit') {
-      check(a.id <= r.seq && ['扫描', '建井', '铺管', '建罐', '买车'].includes(a.cmd.kind))
+      check(a.id <= r.seq && ['探测', '扫描', '建井', '铺管', '建罐', '买车'].includes(a.cmd.kind))
       check(!f.submit(a.id, a.cmd))
     } else if (a.kind === 'route') check(!f.route(a.id, a.mode, a.tank, a.threshold))
     else check(a.kind === 'decision' && typeof a.accept === 'boolean' && !f.decide(a.id, a.accept))

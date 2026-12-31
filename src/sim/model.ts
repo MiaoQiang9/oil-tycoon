@@ -41,6 +41,7 @@ export const money = (cents: number) =>
 export const barrels = (amount: number) => (amount / 1000).toLocaleString('en-US')
 export type Point = { x: number; depth: number }
 export type Command =
+  | { kind: '探测'; at: Point }
   | { kind: '扫描'; at: Point }
   | { kind: '建罐'; at: Point }
   | { kind: '建井'; at: Point }
@@ -128,6 +129,7 @@ export const economy = {
   speed: 50,
 } as const
 export type Setup = {
+  polygon?: true
   // Missing on original saves. Preserve those prices and transport timings during replay.
   economy?: typeof economy.version
   config?: FieldConfig

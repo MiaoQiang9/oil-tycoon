@@ -1,11 +1,13 @@
 import { Field, rules, type Action } from './field'
-import { Auction, names, parcels, simulate, threshold } from './auction'
+import { Auction, LotAuction, openingBid, names, parcels, simulate, threshold } from './auction'
 import { config, preview, tech } from './upgrades'
 import { parseSeed } from './geology'
 
 type Phase = '小镇' | '竞拍' | '成交' | '开采' | '结算' | '终局'
 type Command =
   | { kind: '购买'; index: number; level: number }
+  | { kind: '选地'; id: number; index: number }
+  | { kind: '自由选地' | '重新选地' }
   | { kind: '竞价'; id: number; amount: number }
   | { kind: '参拍' | '开采' | '结算' | '确认' | '重试' | '放弃' }
 type RecordStep = { cmd: Command; revision: number; field?: { step: number; actions: Action[] } }
@@ -49,7 +51,10 @@ export function replay(f: Field, step: number, actions: Action[]) {
       throw Error('操作顺序无效')
     f.advance(a.step - f.step)
     if (a.kind === 'submit') {
-      if (!['扫描', '建井', '建罐', '铺管', '买车'].includes(a.cmd.kind) || f.submit(a.id, a.cmd))
+      if (
+        !['探测', '扫描', '建井', '建罐', '铺管', '买车'].includes(a.cmd.kind) ||
+        f.submit(a.id, a.cmd)
+      )
         throw Error('无效施工')
     } else if (a.kind === 'route') {
       if (f.route(a.id, a.mode, a.tank, a.threshold)) throw Error('无效调度')
@@ -75,7 +80,7 @@ export class Campaign {
   purchases: { round: number; name: string; level: number; cost: number }[] = []
   // Never debit confirmed balances for an unconfirmed lease. This is the retry point.
   balances = names.map(() => rules.cash)
-  auction?: Auction
+  auction?: Auction | LotAuction
   private maps: number[] = []
   field?: Field
   history: Bill[][] = []
@@ -87,6 +92,7 @@ export class Campaign {
     readonly seed: number,
     readonly campaignId: string = crypto.randomUUID(),
     economy: 1 | 2 = 2,
+    readonly polygon: true | undefined = undefined,
   ) {
     if (economy === 2) this.economy = 2
     if (parseSeed(String(seed)) !== seed || !campaignId || typeof campaignId !== 'string')
@@ -108,10 +114,17 @@ export class Campaign {
   get short() {
     return this.pending[0]?.cash < threshold
   }
-  private start() {
+  private start(board: boolean) {
     const { seeds, reports } = parcels(this.seed, this.round)
     this.maps = seeds
-    this.auction = new Auction(reports, (this.round - 1) % 4, [...this.balances])
+    const first = (this.round - 1) % 4
+    this.auction = board
+      ? new LotAuction(
+          reports.map((lot) => ({ ...lot, start: openingBid })),
+          first,
+          [...this.balances],
+        )
+      : new Auction(reports, first, [...this.balances])
     this.phase = this.auction.done ? '成交' : '竞拍'
   }
   private bill(id: number): Bill {
@@ -167,12 +180,19 @@ export class Campaign {
       this.balances[0] = p.after
       this.levels[cmd.index]++
       this.purchases.push({ round: this.round, name: p.name, level: cmd.level, cost: p.cost })
-    } else if (this.phase === '小镇' && cmd.kind === '参拍') this.start()
-    else if (this.phase === '竞拍' && cmd.kind === '竞价' && a) {
+    } else if (this.phase === '小镇' && (cmd.kind === '参拍' || cmd.kind === '自由选地')) {
+      this.start(cmd.kind === '自由选地')
+    } else if (this.phase === '竞拍' && cmd.kind === '自由选地' && a instanceof Auction) {
+      this.start(true)
+    } else if (this.phase === '竞拍' && cmd.kind === '选地' && a instanceof LotAuction) {
+      a.choose(cmd.id, cmd.index)
+      if (a.done) this.phase = '成交'
+    } else if (this.phase === '竞拍' && cmd.kind === '竞价' && a instanceof Auction) {
       a.bid(cmd.id, cmd.amount)
       if (a.done) this.phase = '成交'
     } else if (this.phase === '成交' && cmd.kind === '开采' && a) {
       this.field = new Field({
+        ...(this.polygon ? { polygon: this.polygon } : {}),
         ...(this.economy ? { economy: this.economy } : {}),
         m3: true,
         random: true,
@@ -186,10 +206,14 @@ export class Campaign {
       this.field = undefined
       this.phase = '结算'
       if (this.round === 5) this.commit()
-    } else if (this.phase === '结算' && this.short && cmd.kind === '重试') {
+    } else if (
+      this.phase === '结算' &&
+      this.short &&
+      (cmd.kind === '重试' || cmd.kind === '重新选地')
+    ) {
       this.pending = []
       this.attempt++
-      this.start()
+      this.start(cmd.kind === '重新选地')
     } else if (this.phase === '结算' && (this.short ? cmd.kind === '放弃' : cmd.kind === '确认')) {
       this.failed = this.short
       this.commit()
@@ -204,7 +228,7 @@ export class Campaign {
 }
 
 export function recover(state: ReturnType<Campaign['snapshot']>) {
-  const c = new Campaign(state.seed, state.campaignId, state.economy ?? 1)
+  const c = new Campaign(state.seed, state.campaignId, state.economy ?? 1, state.polygon)
   for (const e of state.journal) {
     if (e.field) {
       replay(c.field!, e.field.step, e.field.actions)

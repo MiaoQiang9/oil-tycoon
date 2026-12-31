@@ -223,7 +223,6 @@ aside {
   pointer-events: none;
 }
 .quote,
-.deposit,
 .hint,
 .receipt,
 aside {
@@ -241,16 +240,10 @@ aside {
   left: 3.3%;
   top: 15%;
 }
-.deposit,
 .hint {
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
-}
-.deposit {
-  top: 65%;
-  color: #ffdc89;
-  background: #231b1cdb;
 }
 .hint {
   bottom: 15.4%;
@@ -291,11 +284,6 @@ aside {
     height: 2.15cqw;
     color: #ffc860;
   }
-}
-.deposit {
-  transform: translate(-50%, -50%);
-  font-size: 0.94cqw;
-  padding: 0.2cqw 0.47cqw;
 }
 nav button:enabled[aria-pressed='true'] {
   color: #3a2218;
@@ -524,4 +512,11 @@ main .tip {
 }
 .account div {
   line-height: 1.62;
+}
+
+main button.town-entry {
+  background: linear-gradient(#ffe399, #e49a41);
+  color: #422417;
+  border-color: #ffc866;
+  text-shadow: none;
 }

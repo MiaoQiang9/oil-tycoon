@@ -62,6 +62,96 @@ export function valuation(id: number, cash: number, lot: PublicLot) {
   )
 }
 
+export const openingBid = 50000
+export const increment = 10000
+
+// A provisional claim costs nothing until every active bidder has a lot.
+export class LotAuction {
+  readonly claims: { owner: number; price: number }[]
+  readonly leases: (Lease | null)[] = names.map(() => null)
+  readonly trace: string[] = []
+  turn: number
+  done = false
+  constructor(
+    readonly reports: PublicLot[],
+    first: number,
+    readonly balances: number[],
+  ) {
+    this.claims = reports.map(() => ({ owner: -1, price: 0 }))
+    this.turn = first
+    this.seek()
+  }
+  priceFor(index: number) {
+    const claim = this.claims[index]
+    return claim.price ? claim.price + increment : this.reports[index].start
+  }
+  get automatic() {
+    if (this.done || !this.turn) throw Error('等待玩家')
+    const id = this.turn,
+      cash = this.balances[id]
+    let best = -1,
+      score = -Infinity
+    for (const [i, lot] of this.reports.entries()) {
+      const price = this.priceFor(i)
+      if (price > ceiling(cash)) continue
+      // Compare expected returns using only public reports. Avoid bidding wars
+      // over marginal differences, especially for the conservative operator.
+      const value = valuation(id, cash, lot)
+      if (this.claims[i].price && price > value) continue
+      const premium = this.claims[i].price ? [0, 20000, 0, 10000][id] : 0
+      const net = value - price - premium + lot.stars * 1000
+      if (net > score) {
+        best = i
+        score = net
+      }
+    }
+    return best
+  }
+  choose(id: number, index: number) {
+    if (this.done || this.turn !== id || !Number.isInteger(index) || !this.claims[index])
+      throw Error('请在自己的回合选择地块')
+    const price = this.priceFor(index)
+    if (price > ceiling(this.balances[id]) || (id !== 0 && index !== this.automatic))
+      throw Error('无效报价')
+    const previous = this.claims[index].owner
+    this.claims[index] = { owner: id, price }
+    this.trace.push(
+      names[id] +
+        ' 以 ' +
+        money(price) +
+        (previous < 0 ? ' 选中 ' : ' 从 ' + names[previous] + ' 手中抢下 ') +
+        this.reports[index].name,
+    )
+    this.turn = previous < 0 ? (id + 1) % names.length : previous
+    this.seek()
+  }
+  private seek() {
+    for (let n = 0; n < names.length; n++) {
+      const id = (this.turn + n) % names.length
+      if (
+        this.balances[id] < threshold ||
+        this.leases[id] ||
+        this.claims.some((c) => c.owner === id)
+      )
+        continue
+      if (this.claims.some((_, i) => this.priceFor(i) <= ceiling(this.balances[id]))) {
+        this.turn = id
+        return
+      }
+      this.leases[id] = { index: 4 + id, name: '保底地 ' + (id + 1), rent: 10000 }
+      this.trace.push(names[id] + ' 预算不足，获得 $100 保底地')
+    }
+    this.done = true
+    this.claims.forEach(({ owner, price }, index) => {
+      if (owner >= 0) this.leases[owner] = { index, name: this.reports[index].name, rent: price }
+    })
+    this.leases.forEach((lease, id) => {
+      if (lease) this.balances[id] -= lease.rent
+    })
+  }
+}
+
+// Kept for deterministic replay of sequential auctions in older saves.
 export class Auction {
   index = 0
   leader = -1

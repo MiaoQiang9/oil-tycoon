@@ -32,6 +32,14 @@ try {
   const empty = await sample()
   console.log('empty', empty)
   assert.equal(empty.images, 0, 'idle field must retain the canvas')
+  await page.getByRole('button', {name:'探测'}).click()
+  await page.mouse.click(640,240)
+  assert.ok((await sample()).images > 0, 'surveyor must animate without wells')
+  await page.waitForFunction(() => window.controls.field.surveys[0]?.found === 1)
+  await page.waitForTimeout(100)
+  const surveyed = await sample()
+  console.log('surveyed', surveyed)
+  assert.equal(surveyed.images, 0, 'completed survey must return to idle')
   await page.getByLabel('暂停').click()
   await page.evaluate(() => {
     const c = window.controls
@@ -40,7 +48,6 @@ try {
       const error = f.submit(++c.seq, cmd)
       if (error) throw Error(error)
     }
-    send({ kind: '扫描', at: { x: 320, depth: 120 } })
     send({ kind: '建井', at: { x: 320, depth: 0 } })
     send({ kind: '铺管', well: 0, version: 1, at: { x: 320, depth: 120 } })
     for (let i = 0; i < 3; i++) send({ kind: '买车' })
@@ -53,7 +60,7 @@ try {
   assert.equal(paused.images, 0, 'paused field must retain the canvas')
   const frame = () => page.evaluate(() => document.querySelector('canvas').toDataURL())
   const original = await frame()
-  await page.getByRole('button', { name: '扫描', exact: true }).click()
+  await page.getByRole('button', { name: '探测', exact: true }).click()
   await page.mouse.move(470, 410)
   await page.waitForTimeout(120)
   assert.ok((await frame()) !== original, 'paused preview must paint')
@@ -105,8 +112,7 @@ try {
     const url = prod.resolvedUrls.local[0]
     const setup = await browser.newPage()
     await setup.goto(url)
-    await setup.getByRole('dialog').getByText('五轮战役').click()
-    await setup.getByRole('button', { name: '新建战役' }).click()
+    await setup.getByRole('dialog').getByRole('button', {name:'进入小镇'}).click()
     await setup.getByRole('button', { name: '模式选择' }).waitFor()
     const town = await browser.newPage({ storageState: await setup.context().storageState() })
     const scripts = []

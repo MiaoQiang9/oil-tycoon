@@ -116,8 +116,8 @@ try {
       "const b=document.querySelector('canvas').getBoundingClientRect();return Math.abs(b.width/b.height-16/9)<.01",
     ),
   )
-  await click('扫描')
-  await point(480)
+  await click('探测')
+  await point(240)
   await click('建井')
   await point(240)
   await point(240, 480)
@@ -137,11 +137,10 @@ try {
   await click('继续游戏')
   await click('声音设置')
   await click('取消静音')
-  await click('五轮战役')
-  await click('新建战役')
+  await click('进入小镇')
   await click('拍卖行')
   await click('确认参拍')
-  await until(() => js("return document.body.innerText.includes('接受起价')"), '竞价')
+  await until(() => js("return document.body.innerText.includes('轮到你了')"), '竞价')
   console.log('生产包画布、拖管、首单、存档、静音偏好与战役入口通过')
 } finally {
   try {

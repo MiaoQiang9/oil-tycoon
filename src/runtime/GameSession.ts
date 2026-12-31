@@ -163,6 +163,7 @@ export class GameSession {
     else if (c.guide && f.sold && !c.panel) c.panel = '首单'
     const marker = [
       f.actions.length,
+      !!f.surveying,
       c.seq,
       f.ledger.length,
       f.serial,

@@ -29,8 +29,8 @@ const fast = async (n) => {
   await page.waitForTimeout(60)
 }
 const drill = async (x, y) => {
-  await tool('扫描')
-  await click(x, y)
+  await tool('探测')
+  await click(x, 0)
   await tool('建井')
   await click(x, 0)
   await page.mouse.move(x * 2, 240)

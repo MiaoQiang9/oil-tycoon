@@ -52,7 +52,7 @@ try {
           box.x + box.width <= b.x + b.width + 1,
       )
     }
-    await page.getByRole('button', { name: '扫描' }).click({ force: true })
+    await page.getByRole('button', { name: '探测' }).click({ force: true })
     await page.keyboard.press('Escape')
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 3)
     const pts = await page.evaluate(() => window.points.splice(0))
@@ -182,11 +182,15 @@ try {
   await tool('调度')
   assert.match(await page.getByRole('dialog').innerText(), /请先买车/)
   await tool('完成')
-  await tool('扫描')
-  await page.mouse.click(...xy(640, 480))
+  await tool('探测')
+  await page.mouse.click(...xy(640, 240))
   await cash(290000)
-  await tool('扫描')
-  await page.mouse.click(...xy(640, 480))
+  assert.ok(await page.getByRole('button', { name: '探测' }).isDisabled())
+  assert.equal((await state()).deposits.length, 0)
+  await fast(120)
+  assert.equal((await state()).deposits.length, 1)
+  await tool('探测')
+  await page.mouse.click(...xy(640, 240))
   await cash(290000)
   await tool('建井')
   await page.mouse.click(...xy(640, 240))
@@ -279,13 +283,10 @@ try {
     assert.equal((await state()).fleet.length, 0)
     if (i === 2) {
       await space()
-      for (const [x, y] of [
-        [640, 480],
-        [420, 430],
-        [900, 510],
-      ]) {
-        await tool('扫描')
-        await page.mouse.click(...xy(x, y))
+      for (const x of [640, 420, 900]) {
+        await tool('探测')
+        await page.mouse.click(...xy(x, 240))
+        await fast(120)
       }
       await tool('建井')
       await page.mouse.click(...xy(640, 240))
@@ -323,7 +324,31 @@ try {
       await page.screenshot({ path: shot('round-profit') })
     }
   }
-  console.log('M2 扫描、分支、储运、调度、撤场、复盘、截止与三轮重开通过')
+  await tool('重新开始')
+  await wait(400)
+  await space()
+  await tool('探测')
+  await page.mouse.click(...xy(640, 240))
+  await fast(120)
+  await tool('建井')
+  await page.mouse.click(...xy(850, 240))
+  // Sample interior pixels above and below the liquid surface in a controlled fixture.
+  for (const fraction of [1, 0.5, 0]) {
+    await page.evaluate((ratio) => {
+      const f = window.controls.field
+      f.deposits[0].oil = f.layout.pools[0].oil * ratio
+      f.advance(1)
+      window.controls.cancel()
+    }, fraction)
+    await wait(100)
+    const colors = await page.evaluate(() => {
+      const ctx = document.querySelector('canvas').getContext('2d')
+      return [464, 496].map((y) => ctx.getImageData(640, y, 1, 1).data[2] > 140)
+    })
+    assert.deepEqual(colors, [fraction <= 0.5, fraction === 0])
+    if (fraction === 0.5) await page.screenshot({ path: shot('m5-half') })
+  }
+  console.log('M2 探测、分支、储运、调度、撤场、复盘、截止与三轮重开通过')
   assert.deepEqual(errors, [])
   console.log('暂停、空格去重、倍速、模拟页面隐藏和恢复通过')
 } finally {

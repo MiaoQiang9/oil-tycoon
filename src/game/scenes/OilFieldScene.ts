@@ -14,6 +14,7 @@ export class OilFieldScene extends Phaser.Scene {
   private actions = -1
   private selected = -1
   private tank = -1
+  private surveying = false
   private finished = false
   private pointer?: NonNullable<FieldController['preview']>['at']
   private invalidate = () => {
@@ -70,13 +71,14 @@ export class OilFieldScene extends Phaser.Scene {
     const f = c.field
     const changed =
       this.dirty ||
+      this.surveying !== !!f.surveying ||
       this.actions !== f.actions.length ||
       this.selected !== c.selected ||
       this.tank !== c.tank ||
       this.pointer !== c.preview?.at ||
       this.finished !== !!f.result
     // Hiding just the renderer keeps simulation, pointer events and paused construction live.
-    const moving = f.wells.length > 0 || f.wagons.length > 0
+    const moving = !!f.surveying || f.wells.length > 0 || f.wagons.length > 0
     const redraw =
       changed || (moving && (this.lastStep !== f.step || this.fraction !== this.clock.fraction))
     this.sys.setVisible(redraw)
@@ -86,6 +88,7 @@ export class OilFieldScene extends Phaser.Scene {
     this.selected = c.selected
     this.tank = c.tank
     this.pointer = c.preview?.at
+    this.surveying = !!f.surveying
     this.finished = !!f.result
     this.lastStep = f.step
     this.fraction = this.clock.fraction
