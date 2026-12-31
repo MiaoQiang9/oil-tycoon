@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SceneLoading from './SceneLoading.vue'
 import SoundControls from './SoundControls.vue'
 import CashBalance from './CashBalance.vue'
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
@@ -62,6 +63,7 @@ let current: Setup = props.setup ??
     m3: true,
     economy: economy.version,
     polygon: true,
+    strata: true,
     random: !!saves?.guided,
     seed: saves?.guided ? randomSeed() : rules.seed,
   }
@@ -113,7 +115,7 @@ function newMap() {
     )
       throw Error('地图重复，请更换种子')
     saves?.complete()
-    launch({ m3: true, random: true, seed, economy: economy.version, polygon: true })
+    launch({ m3: true, random: true, seed, economy: economy.version, polygon: true, strata: true })
   } catch (e) {
     message.value = (e as Error).message
   }
@@ -194,9 +196,9 @@ const tools = [
 </script>
 
 <template>
-  <main aria-label="赤岩盆地油田">
+  <main :aria-label="label || '赤岩盆地油田'">
     <div ref="host" class="field"></div>
-    <div v-if="bridge && !hud.panel" class="effects">
+    <div v-if="fieldReady && bridge && !hud.panel" class="effects">
       探测 ±{{ config.radius }}m · 钻速 {{ config.drillSpeed }}m/s · {{ config.flow / 1000 }}桶/s ·
       载重 {{ config.capacity / 1000 }}桶 · 装卸 {{ config.transferMs / 1000 }}s · 罐
       {{ config.tankSize / 1000 }}桶 · 奖 {{ money(config.bonus) }}/桶
@@ -243,6 +245,7 @@ const tools = [
         >
       </article>
     </section>
+    <SceneLoading v-else-if="!fieldReady" scene="油田" />
     <template v-else>
       <header :inert="!!hud.panel || !!hud.result">
         <button class="brand" aria-label="返回首页" title="返回首页" @click="home">
@@ -346,8 +349,7 @@ const tools = [
         <b>马车 {{ hud.vehicles }} 辆 · 已售 {{ barrels(hud.sold) }} 桶</b>
         <div>{{ hud.fleet.map((v) => v.reason || v.phase).join(' · ') }}</div>
       </aside>
-      <div v-if="!fieldReady" role="status">正在加载油田…</div>
-      <nav v-else-if="!hud.result" :inert="!!hud.panel" aria-label="油田工具">
+      <nav v-if="!hud.result" :inert="!!hud.panel" aria-label="油田工具">
         <button
           v-for="[name, d] in tools"
           :key="name"
@@ -464,7 +466,7 @@ const tools = [
                 选择「探测」，花 {{ money(hud.scanCost) }} 在地表中央放置探测员。6
                 秒后查看结果，再建井、铺管、买车。
               </p>
-              <p>想竞拍油田、升级工具？进入小镇开始五轮战役。独立局单独保存。</p>
+              <p>想竞拍油田、升级工具？进入小镇开始长期经营。独立局单独保存。</p>
               <footer>
                 <button @click="home">返回首页</button>
                 <button class="town-entry" @click="town">进入小镇</button
@@ -478,7 +480,7 @@ const tools = [
                 秒后显示范围内的油藏。黑色是原油，浅蓝是空腔。建井后从井口亮点向下拖管。
               </p>
               <p>
-                斜纹为硬层，每米 $8、每秒 {{ config.drillSpeed / 2 }} 米。{{
+                红褐色岩块为硬层，每米 $8、每秒 {{ config.drillSpeed / 2 }} 米。{{
                   setup?.config?.bit
                     ? '灰岩每米 $12，未知岩段需确认补款。'
                     : '遇灰岩停钻，从亮点绕行。'

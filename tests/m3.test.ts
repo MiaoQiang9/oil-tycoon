@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest'
 import { Field, rules, type Command } from '../src/sim/field'
-import { generate, checkLayout, parseSeed } from '../src/sim/geology'
+import { generate, checkLayout, parseSeed, layers, weighted } from '../src/sim/geology'
 import { eta } from '../src/sim/transport'
 import { forecast, order } from '../src/sim/rail'
 import { restore, keys, Saves, validateBalances } from '../src/runtime/Saves'
@@ -358,5 +358,45 @@ it('有罐的自动车从最后 60 秒开始清仓，手动入罐与旧局仍遵
     f.advance(1)
     expect(f.wagons[0].destination).toBe(sell ? -1 : 0)
     validateBalances(f)
+  }
+})
+
+it('fragmented strata charge only the clipped length, including angled cuts and gaps', () => {
+  const diamond = (x: number) => [
+    { x: x - 5, depth: 10 },
+    { x, depth: 5 },
+    { x: x + 5, depth: 10 },
+    { x, depth: 15 },
+  ]
+  const band = { x: 5, depth: 5, width: 25, height: 10, pieces: [diamond(10), diamond(25)] }
+  const vertical = (x: number) => layers({ x, depth: 0 }, { x, depth: 20 }, [band])
+  expect(vertical(17)).toEqual([])
+  expect(vertical(15)).toEqual([])
+  expect(vertical(12)).toEqual([{ start: 7, end: 13 }])
+  const spans = layers({ x: 0, depth: 10 }, { x: 40, depth: 10 }, [band])
+  expect(spans).toEqual([
+    { start: 5, end: 15 },
+    { start: 20, end: 30 },
+  ])
+  expect(weighted(40, spans)).toBe(60)
+  const diagonal = layers({ x: 0, depth: 0 }, { x: 20, depth: 20 }, [band])
+  expect(diagonal[0].end - diagonal[0].start).toBeCloseTo(5 * Math.SQRT2)
+})
+
+it('new fields have stable, separated outcrops and older fields retain their beds', () => {
+  for (let seed = 0; seed < 100; seed++) {
+    const config = { ...setup, seed, random: true }
+    const original = new Field(config).layout
+    const field = new Field({ ...config, strata: true })
+    expect(field.layout).toEqual(new Field(field.setup).layout)
+    expect(original.bands.every((b) => !b.pieces)).toBe(true)
+    for (const b of field.layout.bands) {
+      let right = b.x
+      for (const piece of b.pieces!) {
+        expect(Math.min(...piece.map((p) => p.x))).toBeGreaterThanOrEqual(right)
+        expect(piece.every((p) => p.depth >= 0 && p.depth <= rules.depth)).toBe(true)
+        right = Math.max(...piece.map((p) => p.x))
+      }
+    }
   }
 })

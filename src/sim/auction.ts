@@ -1,5 +1,6 @@
 import { generate, stream, checkLayout, layers, weighted } from './geology'
 import { money, rules, economy } from './model'
+import { regionAt } from './regions'
 
 export const names = ['旷野油商', '守成石油', '烈日能源', '岩脉勘探']
 export const threshold = 210000
@@ -15,6 +16,7 @@ export type PublicLot = {
 export type Lease = { index: number; name: string; rent: number }
 
 export function parcels(seed: number, round: number) {
+  const region = regionAt(round)
   const root = stream(seed, round)
   const used = new Set<string>()
   const seeds: number[] = [],
@@ -23,6 +25,8 @@ export function parcels(seed: number, round: number) {
     for (let attempt = 0; attempt < 32; attempt++) {
       const key = attempt < 24 ? stream(root, 100 + index * 32 + attempt) : attempt - 24
       const map = generate(key)
+      // Keep the last eight candidates as an unconditional playable fallback.
+      if (attempt < 24 && !region.accepts(map)) continue
       const signature = JSON.stringify(map)
       if (used.has(signature) || !checkLayout(map)) continue
       used.add(signature)
@@ -62,7 +66,6 @@ export function valuation(id: number, cash: number, lot: PublicLot) {
   )
 }
 
-export const openingBid = 50000
 export const increment = 10000
 
 // A provisional claim costs nothing until every active bidder has a lot.

@@ -56,8 +56,11 @@ export function restore(raw: string): Recovered {
       typeof c.random === 'boolean' &&
       parseSeed(String(c.seed)) === c.seed &&
       (r.configVersion === 2 ? c.economy === 2 : c.economy === undefined) &&
+      (c.strata === undefined || c.strata === true) &&
       (c.polygon === undefined || c.polygon === true) &&
-      Object.keys(c).every((k) => ['m3', 'random', 'seed', 'economy', 'polygon'].includes(k)),
+      Object.keys(c).every((k) =>
+        ['m3', 'random', 'seed', 'economy', 'polygon', 'strata'].includes(k),
+      ),
   )
   check(
     Number.isInteger(s.step) && s.step >= 0 && s.step <= rules.duration && Array.isArray(s.actions),

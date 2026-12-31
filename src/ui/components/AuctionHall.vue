@@ -1,14 +1,7 @@
 <script setup lang="ts">
+import { regionAt } from '../../sim/regions'
 import { computed, ref, nextTick, watch } from 'vue'
-import {
-  ceiling,
-  names,
-  threshold,
-  openingBid,
-  increment,
-  parcels,
-  type LotAuction,
-} from '../../sim/auction'
+import { ceiling, names, threshold, increment, parcels, type LotAuction } from '../../sim/auction'
 import { money } from '../../sim/model'
 import SoundControls from './SoundControls.vue'
 
@@ -105,8 +98,8 @@ const lots = computed(() =>
   (props.sale?.reports ?? preview.value).map((lot, i) => {
     const bid = props.sale?.claims[i]
     const owner = bid?.owner ?? -1
-    const offer = props.sale?.offers[i] ?? openingBid
-    const price = bid?.price || openingBid
+    const offer = props.sale?.offers[i] ?? lot.start
+    const price = bid?.price || lot.start
     const action = props.sale?.done
       ? owner < 0
         ? '未出租'
@@ -125,6 +118,12 @@ const lots = computed(() =>
     return { ...lot, owner, price, offer, action, enabled: !!mine.value && offer <= limit.value }
   }),
 )
+// Compare the rendered bids: the campaign mutates its claims in place.
+const raised = ref<{ id: number; price: number; lot: string }>()
+watch(lots, (current, previous) => {
+  const bid = current.find((lot, i) => lot.owner >= 0 && lot.owner !== previous[i].owner)
+  if (bid) raised.value = { id: bid.owner, price: bid.price, lot: bid.name }
+})
 function holding(id: number) {
   const lease = props.sale?.leases[id]
   if (lease) return lease.name + ' · ' + money(lease.rent)
@@ -144,7 +143,7 @@ watch(
 <template>
   <section class="hall" aria-label="油田拍卖行">
     <div class="funds">
-      <h1>赤岩拍卖行　·　第 {{ round }} 轮</h1>
+      <h1>{{ regionAt(round).name }}拍卖行 · 第 {{ round }} 轮</h1>
       <span
         >现金 {{ money(sale?.balances[0] ?? cash) }}　{{
           sale?.done ? '已扣地租' : '最高可报 ' + money(limit)
@@ -176,6 +175,14 @@ watch(
       :data-owner="id"
       :class="{ active: sale && !sale.done && sale.turn === id }"
     >
+      <i
+        v-if="raised?.id === id"
+        :key="raised.lot + raised.price"
+        class="paddle"
+        aria-hidden="true"
+        @animationend.self="raised = undefined"
+        >{{ money(raised.price) }}</i
+      >
       <b>{{ id === 0 ? '你 · ' : '' }}{{ name }}</b>
       <span :key="holding(id)">{{ holding(id) }}</span>
     </div>
@@ -189,6 +196,7 @@ watch(
         :disabled="!lot.enabled"
         @click="$emit('choose', i)"
       >
+        <span v-if="sale?.done && lot.owner >= 0" class="seal" aria-hidden="true">成交</span>
         <span class="survey" :style="regions[i].label">
           <span class="title"
             >油田 {{ lot.name }} <small>{{ '★'.repeat(lot.stars) }}</small></span
@@ -218,7 +226,7 @@ watch(
       <template v-if="!sale">
         <button @click="$emit('back')">回到小镇</button>
         <span
-          >空地 {{ money(openingBid) }} · 抢地加 {{ money(increment) }} · 参拍后本轮不能升级<br />保留
+          >难度越高，起拍价越低 · 抢地加 {{ money(increment) }} · 参拍后本轮不能升级<br />保留
           $2,000 开采资金，预算不足自动租用 $100 保底地。</span
         >
         <button ref="focusTarget" class="gold" @click="$emit('join')">确认参拍</button>
@@ -234,7 +242,7 @@ watch(
         <button v-if="sale.done" ref="focusTarget" class="gold" @click="$emit('drill')">
           开始开采 · 07:00
         </button>
-        <span v-else>空地 {{ money(openingBid) }}　抢地 +{{ money(increment) }}</span>
+        <span v-else>抢地 +{{ money(increment) }}</span>
       </template>
     </div>
     <dialog ref="log" aria-label="竞拍记录" @click.self="log?.close()">
@@ -500,8 +508,114 @@ watch(
     font-size: 1.55cqw;
     margin: 0 0 1.5cqw;
   }
+  .paddle {
+    display: none;
+  }
+  .lot:nth-child(4) .seal {
+    right: 25%;
+    bottom: 14%;
+  }
+  .seal {
+    position: absolute;
+    bottom: 21%;
+    right: 14%;
+    font:
+      900 1.3cqw 'SimSun',
+      serif;
+    color: #83220d;
+    background: #ffda958c;
+    border: 0.3cqw double;
+    padding: 0.25cqw 0.38cqw;
+    transform: rotate(-14deg);
+    opacity: 0.88;
+    pointer-events: none;
+  }
   @media (prefers-reduced-motion: no-preference) {
-    .flag,
+    .paddle {
+      display: grid;
+      place-items: center;
+      position: absolute;
+      pointer-events: none;
+      bottom: 160%;
+      left: 70%;
+      width: 5.1cqw;
+      height: 4.1cqw;
+      border-radius: 50%;
+      color: #fff2c9;
+      font:
+        bold 1.26cqw Georgia,
+        serif;
+      background: var(--team);
+      border: 0.28cqw solid #ffd47d;
+      box-shadow:
+        0 0 0 0.15cqw #48271a,
+        0 0.3cqw 0.5cqw #2a140b99;
+      transform-origin: center 165%;
+      animation: raise-bid 0.83s ease-out both;
+      &::after {
+        content: '';
+        position: absolute;
+        top: 106%;
+        width: 0.65cqw;
+        height: 2.7cqw;
+        background: linear-gradient(90deg, #4a210d, #e99548, #693416);
+        border: 0.1cqw solid #4a210d;
+        border-radius: 0.15cqw;
+      }
+    }
+    .bidder[data-owner='2'] .paddle,
+    .bidder[data-owner='3'] .paddle {
+      left: -11%;
+    }
+    .seal {
+      animation: mark 0.46s 0.12s ease-out backwards;
+    }
+    .mine {
+      animation: turn-glow 1.5s ease-in-out infinite alternate;
+    }
+    .flag {
+      animation: unfurl 0.36s ease-out;
+    }
+    @keyframes unfurl {
+      from {
+        transform: scaleX(0.12);
+        opacity: 0.4;
+      }
+      70% {
+        transform: scaleX(1.08);
+      }
+    }
+    @keyframes turn-glow {
+      to {
+        box-shadow: 0 0 1cqw #ffd067;
+      }
+    }
+    @keyframes raise-bid {
+      0%,
+      100% {
+        transform: translateY(4cqw) rotate(-20deg);
+        opacity: 0;
+      }
+      23% {
+        transform: translateY(-0.45cqw) rotate(6deg);
+        opacity: 1;
+      }
+      38%,
+      78% {
+        transform: none;
+        opacity: 1;
+      }
+    }
+    @keyframes mark {
+      0% {
+        transform: rotate(-23deg) scale(2.3);
+        opacity: 0;
+      }
+      60% {
+        transform: rotate(-14deg) scale(0.9);
+        opacity: 1;
+      }
+    }
     .latest,
     .bidder span {
       animation: stamp 0.32s ease-out;

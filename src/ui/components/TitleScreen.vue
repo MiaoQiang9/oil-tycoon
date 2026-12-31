@@ -1,12 +1,51 @@
 <script setup lang="ts">
+import { totalRounds } from '../../sim/regions'
+import OilPlume from './OilPlume.vue'
 import SoundControls from './SoundControls.vue'
 
+// Lit windows in the original 1672 × 941 illustration.
+const windows = [
+  [698, 604],
+  [743, 611],
+  [790, 609],
+  [821, 597],
+  [862, 572],
+  [900, 562],
+  [962, 607],
+  [1030, 615],
+]
 defineProps<{ campaign: string; single: boolean }>()
 defineEmits<{ play: []; single: []; menu: [] }>()
 </script>
 
 <template>
   <section class="title-screen" aria-labelledby="game-name">
+    <!-- Match the cover crop of the illustration so the spray starts on the derrick. -->
+    <svg
+      aria-hidden="true"
+      class="sunset"
+      viewBox="0 0 1672 941"
+      preserveAspectRatio="xMidYMid slice"
+    >
+      <defs>
+        <radialGradient id="sun-halo">
+          <stop stop-color="#fff6aa" stop-opacity=".8" />
+          <stop offset="1" stop-color="#ffac36" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+      <circle class="halo" cx="1098" cy="298" r="178" fill="url(#sun-halo)" />
+      <OilPlume />
+      <circle
+        v-for="([x, y], i) in windows"
+        :key="'lamp' + i"
+        class="window"
+        :cx="x"
+        :cy="y"
+        r="13"
+        fill="url(#sun-halo)"
+        :style="{ animationDelay: -i * 0.63 + 's' }"
+      />
+    </svg>
     <div class="title-menu">
       <div class="crest" aria-hidden="true">
         <svg viewBox="0 0 48 56">
@@ -22,15 +61,16 @@ defineEmits<{ play: []; single: []; menu: [] }>()
       <div class="western" aria-hidden="true">★　 WILDLAND OIL　 ★</div>
       <div class="actions">
         <button class="play" @click="$emit('play')">
+          <i aria-hidden="true" class="glint"></i>
           {{ campaign ? '继续战役' : '开始游戏' }}
         </button>
-        <span class="progress">{{ campaign || '赤岩镇 · 五轮战役' }}</span>
+        <span class="progress">{{ campaign || '长期经营 · ' + totalRounds + ' 轮' }}</span>
         <button @click="$emit('single')">{{ single ? '继续独立局' : '独立局与教学' }}</button>
         <button @click="$emit('menu')">模式选择</button>
       </div>
     </div>
     <SoundControls />
-    <div class="region">赤岩盆地　◆　西部油田</div>
+    <div class="region">赤岩镇启程　◆　五大地区</div>
   </section>
 </template>
 
@@ -153,6 +193,7 @@ h1 {
     }
   }
   .play {
+    overflow: hidden;
     background: linear-gradient(#fff2b8, #ffca67 48%, #ef9c36 51%, #ffbe55);
     border-color: #ffe3a0;
     box-shadow:
@@ -213,6 +254,69 @@ h1 {
     button {
       padding: 0.42em 0;
     }
+  }
+}
+
+.sunset {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+  stroke: none;
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @media (aspect-ratio > 6/5) {
+    .title-screen {
+      background-image:
+        linear-gradient(90deg, #160e1a66, #29131b30 34%, transparent 51%),
+        url('../frontier-sky.webp');
+    }
+    .sunset {
+      display: block;
+    }
+    .halo {
+      animation: sundown 5s ease-in-out infinite alternate;
+    }
+    .window {
+      animation: sundown 1.8s ease-in-out infinite alternate;
+    }
+  }
+  .title-menu {
+    animation: arrival 0.65s ease-out;
+  }
+  .glint {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(115deg, transparent 36%, #fff5c773 49%, transparent 62%);
+    animation: shine 6s ease-in-out infinite;
+  }
+}
+@keyframes sundown {
+  from {
+    opacity: 0.18;
+  }
+  to {
+    opacity: 0.95;
+  }
+}
+@keyframes arrival {
+  from {
+    opacity: 0.2;
+    transform: translateY(1.4rem);
+  }
+}
+@keyframes shine {
+  0%,
+  65% {
+    transform: translateX(-100%);
+  }
+  87%,
+  100% {
+    transform: translateX(100%);
   }
 }
 </style>

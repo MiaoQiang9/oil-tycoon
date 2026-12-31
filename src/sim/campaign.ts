@@ -1,7 +1,8 @@
 import { Field, rules, type Action } from './field'
-import { Auction, LotAuction, openingBid, names, parcels, simulate, threshold } from './auction'
+import { Auction, LotAuction, names, parcels, simulate, threshold } from './auction'
 import { config, preview, tech } from './upgrades'
 import { parseSeed } from './geology'
+import { totalRounds } from './regions'
 
 type Phase = '小镇' | '竞拍' | '成交' | '开采' | '结算' | '终局'
 type Command =
@@ -9,8 +10,14 @@ type Command =
   | { kind: '选地'; id: number; index: number }
   | { kind: '自由选地' | '重新选地' }
   | { kind: '竞价'; id: number; amount: number }
-  | { kind: '参拍' | '开采' | '结算' | '确认' | '重试' | '放弃' }
-type RecordStep = { cmd: Command; revision: number; field?: { step: number; actions: Action[] } }
+  | { kind: '开采'; strata?: true }
+  | { kind: '参拍' | '结算' | '确认' | '重试' | '放弃' }
+type RecordStep = {
+  pricing?: 2
+  cmd: Command
+  revision: number
+  field?: { step: number; actions: Action[] }
+}
 export type Bill = {
   name: string
   rent: number
@@ -114,13 +121,13 @@ export class Campaign {
   get short() {
     return this.pending[0]?.cash < threshold
   }
-  private start(board: boolean) {
+  private start(board: boolean, pricing: 1 | 2) {
     const { seeds, reports } = parcels(this.seed, this.round)
     this.maps = seeds
     const first = (this.round - 1) % 4
     this.auction = board
       ? new LotAuction(
-          reports.map((lot) => ({ ...lot, start: openingBid })),
+          pricing === 1 ? reports.map((lot) => ({ ...lot, start: 50000 })) : reports,
           first,
           [...this.balances],
         )
@@ -162,7 +169,7 @@ export class Campaign {
     this.pending = []
     this.auction = undefined
     this.maps = []
-    if (this.failed || this.round === 5) this.phase = '终局'
+    if (this.failed || this.round === totalRounds) this.phase = '终局'
     else {
       this.round++
       this.attempt = 1
@@ -170,9 +177,11 @@ export class Campaign {
     }
   }
   // The monotonic revision doubles as a one-use command ID within this campaign.
-  act(cmd: Command, revision: number) {
+  act(cmd: Command, revision: number, pricing: 1 | 2 = 2) {
     if (revision !== this.revision) throw Error('操作已过期')
     const event: RecordStep = { cmd: { ...cmd }, revision }
+    // Only new map auctions record tiered rents. Unmarked journal entries used a flat $500.
+    if ((cmd.kind === '自由选地' || cmd.kind === '重新选地') && pricing === 2) event.pricing = 2
     const a = this.auction
     if (this.phase === '小镇' && cmd.kind === '购买') {
       const p = preview(cmd.index, this.levels, this.balances[0])
@@ -181,9 +190,9 @@ export class Campaign {
       this.levels[cmd.index]++
       this.purchases.push({ round: this.round, name: p.name, level: cmd.level, cost: p.cost })
     } else if (this.phase === '小镇' && (cmd.kind === '参拍' || cmd.kind === '自由选地')) {
-      this.start(cmd.kind === '自由选地')
+      this.start(cmd.kind === '自由选地', pricing)
     } else if (this.phase === '竞拍' && cmd.kind === '自由选地' && a instanceof Auction) {
-      this.start(true)
+      this.start(true, pricing)
     } else if (this.phase === '竞拍' && cmd.kind === '选地' && a instanceof LotAuction) {
       a.choose(cmd.id, cmd.index)
       if (a.done) this.phase = '成交'
@@ -192,6 +201,7 @@ export class Campaign {
       if (a.done) this.phase = '成交'
     } else if (this.phase === '成交' && cmd.kind === '开采' && a) {
       this.field = new Field({
+        ...(cmd.strata ? { strata: true } : {}),
         ...(this.polygon ? { polygon: this.polygon } : {}),
         ...(this.economy ? { economy: this.economy } : {}),
         m3: true,
@@ -205,7 +215,7 @@ export class Campaign {
       this.pending = names.map((_, id) => this.bill(id))
       this.field = undefined
       this.phase = '结算'
-      if (this.round === 5) this.commit()
+      if (this.round === totalRounds) this.commit()
     } else if (
       this.phase === '结算' &&
       this.short &&
@@ -213,7 +223,7 @@ export class Campaign {
     ) {
       this.pending = []
       this.attempt++
-      this.start(cmd.kind === '重新选地')
+      this.start(cmd.kind === '重新选地', pricing)
     } else if (this.phase === '结算' && (this.short ? cmd.kind === '放弃' : cmd.kind === '确认')) {
       this.failed = this.short
       this.commit()
@@ -234,9 +244,20 @@ export function recover(state: ReturnType<Campaign['snapshot']>) {
       replay(c.field!, e.field.step, e.field.actions)
       c.field!.finish()
     }
-    c.act(e.cmd, e.revision)
+    c.act(e.cmd, e.revision, e.pricing ?? 1)
   }
   if (state.field) replay(c.field!, state.field.step, state.field.actions)
-  if (JSON.stringify(c.snapshot()) !== JSON.stringify(state)) throw Error('战役重放不一致')
+  const expected = c.snapshot()
+  // Old campaigns auto-committed round five. Verify that exact terminal snapshot,
+  // then resume at settlement so the player can advance or retry a shortfall.
+  if (state.phase === '终局' && c.round === 5 && c.phase === '结算') {
+    expected.phase = '终局'
+    expected.history = [...c.history, c.pending]
+    expected.balances = c.pending.map(b => b.cash)
+    expected.pending = []
+    expected.auction = undefined
+    Object.assign(expected, { maps: [] })
+  }
+  if (JSON.stringify(expected) !== JSON.stringify(state)) throw Error('战役重放不一致')
   return c
 }

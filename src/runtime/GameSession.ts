@@ -7,6 +7,7 @@ import { GameClock, STEP, type Speed } from './GameClock'
 
 import type { ClockState } from './CampaignSaves'
 export type CampaignBridge = {
+  tint?: string
   field: Field
   clock?: ClockState
   persist: (clock: ClockState) => void
@@ -126,7 +127,7 @@ export class GameSession {
       scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
       scene: new OilFieldScene(this.tick, this.controls, this.clock, () => {
         if (!this.disposed) ready?.()
-      }),
+      }, bridge?.tint),
     })
     this.resize = new ResizeObserver(() => this.game.scale.refresh())
     this.resize.observe(host)

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
   nextTick,
-  defineAsyncComponent,
+  watch,
   computed,
   shallowRef,
   triggerRef,
@@ -12,6 +12,7 @@ import { provideSound } from '../runtime/sound'
 import TitleScreen from './components/TitleScreen.vue'
 import TownStreet from './components/TownStreet.vue'
 import SoundControls from './components/SoundControls.vue'
+import { regionAt, regionIndex, roundsPerRegion, totalRounds, regions } from '../sim/regions'
 import { Campaign } from '../sim/campaign'
 import AuctionHall from './components/AuctionHall.vue'
 import { names, threshold, LotAuction } from '../sim/auction'
@@ -23,12 +24,22 @@ import { CampaignSaves } from '../runtime/CampaignSaves'
 import type { CampaignBridge } from '../runtime/GameSession'
 import { formatTime, STEP } from '../runtime/GameClock'
 
-const GameCanvas = defineAsyncComponent(() => import('./components/GameCanvas.vue'))
+import SceneLoading from './components/SceneLoading.vue'
+import { anticipate, art, imageFor, prepare } from '../runtime/art'
+
+const GameCanvas = shallowRef<typeof import('./components/GameCanvas.vue')['default']>()
 const saves = new CampaignSaves()
 const mode = ref<'首页' | '独立局' | '入口' | '战役'>('首页')
 const resumeSingle = ref(false)
 const single = shallowRef(browserSaves().candidate)
 const c = shallowRef(saves.candidate?.campaign)
+const region = computed(() => regionAt(c.value?.round ?? 1))
+const destination = computed(() => {
+  const round = c.value?.round
+  return round && round < totalRounds && round % roundsPerRegion === 0
+    ? regionAt(round + 1)
+    : undefined
+})
 const bridge = shallowRef<CampaignBridge>()
 provideSound(computed(() => mode.value === '独立局' || (mode.value === '战役' && !!bridge.value)))
 const clock = shallowRef(saves.candidate?.clock)
@@ -107,6 +118,7 @@ function connect() {
   const revision = campaign.revision
   bridge.value = {
     field,
+    tint: region.value.tint,
     clock: clock.value,
     persist(t) {
       if (c.value !== campaign || campaign.revision !== revision || campaign.field !== field) return
@@ -162,6 +174,56 @@ const atAuction = computed(
       ((c.value?.phase === '竞拍' || c.value?.phase === '成交') &&
         c.value.auction instanceof LotAuction)),
 )
+const scene = computed<keyof typeof art>(() => {
+  if (mode.value === '首页') return '首页'
+  if (mode.value === '独立局' || (mode.value === '战役' && bridge.value)) return '油田'
+  if (atAuction.value) return '拍卖行'
+  if (inTown.value && page.value === '科技工坊') return '科技工坊'
+  if (inTown.value) return '小镇'
+  return '账本'
+})
+const loading = ref(false)
+const failed = ref(false)
+const retry = ref(0)
+let engineFailed = false
+function retryScene() {
+  // Failed dynamic imports can stay rejected for the lifetime of the document.
+  if (engineFailed) window.location.reload()
+  else retry.value++
+}
+watch([scene, retry], async ([target], _, cleanup) => {
+  let active = true
+  cleanup(() => {
+    active = false
+  })
+  failed.value = false
+  loading.value = !art[target].every(imageFor) || (target === '油田' && !GameCanvas.value)
+  if (loading.value) {
+    try {
+      const engine =
+        target === '油田' && !GameCanvas.value
+          ? import('./components/GameCanvas.vue').catch((error) => {
+              engineFailed = true
+              throw error
+            })
+          : undefined
+      const [, module] = await Promise.all([prepare(target), engine])
+      if (!active) return
+      if (module) GameCanvas.value = module.default
+      loading.value = false
+    } catch {
+      if (active) failed.value = true
+      return
+    }
+  }
+  if (target === '首页' || target === '账本') anticipate('小镇')
+  if (target === '小镇') {
+    anticipate('科技工坊')
+    anticipate('拍卖行')
+  }
+  if (target === '拍卖行') anticipate('油田')
+}, { immediate: true })
+
 const sale = computed(() => {
   const auction = c.value?.auction
   if (!(auction instanceof LotAuction)) return undefined
@@ -171,6 +233,7 @@ watchEffect((cleanup) => {
   const campaign = c.value
   const game = campaign?.auction
   if (
+    loading.value ||
     mode.value !== '战役' ||
     campaign?.phase !== '竞拍' ||
     !(game instanceof LotAuction) ||
@@ -186,9 +249,10 @@ watchEffect((cleanup) => {
 })
 </script>
 <template>
+  <SceneLoading v-if="loading" :scene="scene" :failed="failed" @retry="retryScene" />
   <TitleScreen
-    v-if="mode === '首页'"
-    :campaign="c ? '第 ' + c.round + ' 轮 · ' + c.phase : ''"
+    v-else-if="mode === '首页'"
+    :campaign="c ? region.name + ' · 第 ' + c.round + ' 轮 · ' + c.phase : ''"
     :single="!!single"
     @play="play"
     @single="openSingle"
@@ -206,7 +270,7 @@ watchEffect((cleanup) => {
     :bridge="bridge"
     :setup="bridge.field.setup"
     :notice-text="notice"
-    :label="'第' + c.round + '轮 ' + a.leases[0]!.name + ' 租' + money(a.leases[0]!.rent)"
+    :label="region.name + ' ' + a.leases[0]!.name + ' 租' + money(a.leases[0]!.rent)"
     @menu="menu"
     @home="home"
   />
@@ -256,11 +320,11 @@ watchEffect((cleanup) => {
       @menu="menu"
       @join="act({ kind: '自由选地' })"
       @choose="(index) => act({ kind: '选地', id: 0, index })"
-      @drill="act({ kind: '开采' })"
+      @drill="act({ kind: '开采', strata: true })"
     />
     <div v-else class="book">
       <div class="line">
-        <strong>◆　旷野油商　/　赤岩镇</strong>
+        <strong>◆　旷野油商　/　{{ region.name }}</strong>
         <SoundControls />
         <button @click="home">返回首页</button>
         <template v-if="mode === '战役'">
@@ -269,9 +333,24 @@ watchEffect((cleanup) => {
         </template>
       </div>
       <p v-if="error || warning" role="alert">{{ error || warning }}</p>
+      <ol
+        v-if="mode === '入口' || page === '公告栏' || c?.phase === '结算' || c?.phase === '终局'"
+        class="itinerary"
+        aria-label="经营路线"
+      >
+        <li
+          v-for="(r, i) in regions"
+          :key="r.name"
+          :aria-current="region === r ? 'step' : undefined"
+          :class="{ passed: i < regionIndex(c?.round ?? 1) }"
+        >
+          <b>{{ i < regionIndex(c?.round ?? 1) ? '✓ ' : '' }}{{ r.name }}</b>
+          <small>第 {{ i * roundsPerRegion + 1 }}–{{ (i + 1) * roundsPerRegion }} 轮</small>
+        </li>
+      </ol>
       <template v-if="mode === '入口'">
-        <h1>赤岩镇 · 五轮战役</h1>
-        <p>每轮先到科技工坊升级工具，再去拍卖行竞拍油田。开采结束并确认结算后回到小镇。</p>
+        <h1>长期经营 · {{ totalRounds }} 轮</h1>
+        <p>每 {{ roundsPerRegion }} 轮解锁下一个地区。资金和科技全部继承，最后按公司余额排名。</p>
         <div class="card" v-if="c">
           第 {{ c.round }} 轮 · {{ c.phase }} ·
           {{ money(c.field?.cash ?? c.pending[0]?.cash ?? a?.balances[0] ?? cash) }}
@@ -316,7 +395,7 @@ watchEffect((cleanup) => {
       </template>
       <template v-else-if="c">
         <h1>
-          第 {{ c.round }} / 5 轮　{{
+          第 {{ c.round }} / {{ totalRounds }} 轮　{{
             c.phase === '终局' ? '最终排名 · ' + c.outcome : page || c.phase
           }}
         </h1>
@@ -337,7 +416,7 @@ watchEffect((cleanup) => {
             <template v-for="(l, i) in a.leases" :key="i">
               <p>{{ names[i] }}　{{ l ? l.name + ' · 地租 ' + money(l.rent) : '停业' }}</p>
             </template>
-            <button class="gold" @click="act({ kind: '开采' })">开始开采 · 07:00</button>
+            <button class="gold" @click="act({ kind: '开采', strata: true })">开始开采 · 07:00</button>
           </template>
           <div class="trace" v-if="a.trace.length > 1">
             <div v-for="(line, i) in [...a.trace].reverse()" :key="i">
@@ -367,6 +446,10 @@ watchEffect((cleanup) => {
               </button>
               <button v-if="confirm" @click="confirm = ''">取消</button>
             </template>
+            <template v-else-if="destination">
+              <p>下一站 · {{ destination.name }}　{{ destination.hint }}<br/>带入资金 {{ money(c.pending[0].cash) }}，保留全部科技升级。</p>
+              <button class="gold" @click="act({ kind: '确认' })">解锁并前往{{ destination.name }}</button>
+            </template>
             <button v-else class="gold" @click="act({ kind: '确认' })">确认本轮并回镇</button>
           </div>
           <button v-if="c.phase === '终局'" @click="menu">返回入口 · 新战役</button>
@@ -375,7 +458,7 @@ watchEffect((cleanup) => {
           </p>
           <details v-for="(row, i) in bills" :key="i" :open="i === bills.length - 1">
             <summary>
-              第 {{ i + 1 }} 轮 · 利润 {{ money(row[0].profit) }} · 地租 {{ money(row[0].rent) }}
+              {{ regionAt(i + 1).name }} · 第 {{ i + 1 }} 轮 · 利润 {{ money(row[0].profit) }} · 地租 {{ money(row[0].rent) }}
             </summary>
             <div v-for="(b, j) in row" :key="j" class="card">
               <b

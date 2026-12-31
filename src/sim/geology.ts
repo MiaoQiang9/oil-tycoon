@@ -1,6 +1,6 @@
 import { contact, deposits, rules, length, type Point, type Deposit } from './model'
 export type Rock = Omit<Deposit, 'oil'>
-export type Band = { x: number; depth: number; width: number; height: number }
+export type Band = { x: number; depth: number; width: number; height: number; pieces?: Point[][] }
 export type Layout = { pools: Deposit[]; rocks: Rock[]; bands: Band[]; fallback: string }
 export const version = 1
 export function parseSeed(s: string) {
@@ -27,11 +27,73 @@ export function rockHit(a: Point, b: Point, r: Rock) {
   return contact(a, b, r)
 }
 
+// Cut the original site into separated, convex blocks. Keep each block in its
+// own horizontal slot so a bore can never pay for overlapping fragments.
+export function fragments(b: Band, minDepth = 0, maxDepth: number = rules.depth) {
+  let seed = stream(b.x, b.depth)
+  const roll = () => (seed = next(seed)) / 4294967296
+  const count = Math.max(2, Math.round(b.width / 38))
+  const slots = Array.from({ length: count }, () => 0.65 + roll() * 0.7)
+  const scale = b.width / slots.reduce((sum, n) => sum + n, 0)
+  let left = b.x
+  return slots.map((size, i) => {
+    const x = left
+    left += size * scale
+    const w = (left - x) * (0.83 + roll() * 0.15)
+    const h = Math.min(w, b.height * (1.08 + roll() * 0.68), (maxDepth - minDepth) / 1.36)
+    const center = b.depth + b.height * (0.5 + (i % 2 ? 1 : -1) * (0.12 + roll() * 0.38))
+    const slope = (roll() - 0.5) * 0.72
+    const margin = (0.5 + Math.abs(slope) / 2) * h
+    const y = Math.max(minDepth + margin, Math.min(maxDepth - margin, center))
+    const lean = (roll() - 0.5) * 0.48
+    const point = (u: number, v: number) => ({
+      x: x + (0.5 + (u - 0.5) * (1 - Math.abs(lean)) + lean * (v - 0.5)) * w,
+      depth: y + (v - 0.5 + slope * (u - 0.5)) * h,
+    })
+    const cut = () => 0.06 + roll() * 0.43
+    return [
+      point(0, cut()),
+      point(cut(), 0),
+      point(1 - cut(), 0),
+      point(1, cut()),
+      point(1, 1 - cut()),
+      point(1 - cut(), 1),
+      point(cut(), 1),
+      point(0, 1 - cut()),
+    ]
+  })
+}
+
+// Clip the segment against every inward half-plane, in the same order as painting.
+function intersectBlock(a: Point, b: Point, vertices: Point[]) {
+  let lo = 0,
+    hi = 1
+  for (const [i, p] of vertices.entries()) {
+    const q = vertices[(i + 1) % vertices.length]
+    const side = (v: Point) => (q.x - p.x) * (v.depth - p.depth) - (q.depth - p.depth) * (v.x - p.x)
+    const start = side(a),
+      end = side(b)
+    if (start < 0 && end < 0) return
+    if (start < 0) lo = Math.max(lo, start / (start - end))
+    if (end < 0) hi = Math.min(hi, start / (start - end))
+    if (lo >= hi) return
+  }
+  return { lo, hi }
+}
+
 // Clip the proposed ray to each public stratum. Distances are in metres along the ray.
 export function layers(a: Point, b: Point, bands: Band[]) {
   const m = length(a, b)
   const spans: { start: number; end: number }[] = []
   for (const band of bands) {
+    if (band.pieces) {
+      for (const vertices of band.pieces) {
+        const span = intersectBlock(a, b, vertices)
+        if (span) spans.push({ start: span.lo * m, end: span.hi * m })
+      }
+      continue
+    }
+    // Older fields keep their original rectangular drilling intervals.
     let lo = 0,
       hi = 1
     for (const [p, d, min, size] of [

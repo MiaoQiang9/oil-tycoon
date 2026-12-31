@@ -1,6 +1,15 @@
 import { polygonContact } from './reservoir'
 export const surveySteps = 120
-import { generate, stream, bore, weighted, drilled, rockHit, type Layout } from './geology'
+import {
+  fragments,
+  generate,
+  stream,
+  bore,
+  weighted,
+  drilled,
+  rockHit,
+  type Layout,
+} from './geology'
 import { offer, settle, forecast, type Order } from './rail'
 import { STEP } from '../runtime/GameClock'
 import {
@@ -101,6 +110,15 @@ export class Field {
     this.layout = setup.random
       ? generate(seed)
       : { pools: deposits(setup.legacy), rocks: [], bands: [], fallback: '' }
+    if (setup.strata) {
+      // Generated bands are depth-ordered. Keep the outcrops on opposite sides of the gap.
+      const [upper, lower] = this.layout.bands
+      if (upper) {
+        const split = lower ? (upper.depth + upper.height + lower.depth) / 2 : rules.depth
+        upper.pieces = fragments(upper, 0, split)
+        if (lower) lower.pieces = fragments(lower, split)
+      }
+    }
     this.deposits = structuredClone(this.layout.pools)
   }
   exportState() {

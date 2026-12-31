@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { Campaign, standings, recover, replay } from '../src/sim/campaign'
 import { ceiling, valuation, parcels, Auction, threshold } from '../src/sim/auction'
+import { regionAt, totalRounds } from '../src/sim/regions'
 import { Field, rules } from '../src/sim/field'
 import { config } from '../src/sim/upgrades'
 import { CampaignSaves, key } from '../src/runtime/CampaignSaves'
@@ -88,15 +89,15 @@ it('retries from post-purchase cash, rejects stale actions and commits early fai
 it('checks inclusive threshold and final-round exception', () => {
   for (const amount of [threshold - 1, threshold]) {
     const c = new Campaign(43)
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= totalRounds; i++) {
       const f = play(c)
-      if (i === 4 || i === 5) f.post('扫描', (i === 4 ? amount : 5000) - f.cash)
+      f.post('扫描', (i === totalRounds ? 5000 : i === 5 ? amount : rules.cash) - f.cash)
       settle(c)
-      if (i === 4 && amount < threshold) {
+      if (i === 5 && amount < threshold) {
         expect(c.short).toBe(true)
         break
       }
-      if (i < 5) action(c, '确认')
+      if (i < totalRounds) action(c, '确认')
       else {
         expect(c.phase).toBe('终局')
         expect(c.balances[0]).toBe(5000)
@@ -197,14 +198,14 @@ it('rejects corrupt saves, stale writers, quota errors and unknown versions', ()
   expect(data.get('oil.round')).toBe('untouched')
 })
 
-it('100 seeded five-round campaigns replay with conserved cash and oil', () => {
+it('100 seeded first regions replay with conserved cash and oil', () => {
   const stats = {
     fallback: 0,
     rent: 0,
     upgrades: 0,
     wins: 0,
     byDifficulty: [0, 0, 0],
-    failures: [0, 0, 0, 0, 0],
+    failures: Array(totalRounds).fill(0),
   }
   for (let seed = 0; seed < 100; seed++) {
     const c = new Campaign(seed)
@@ -238,11 +239,14 @@ it('100 seeded five-round campaigns replay with conserved cash and oil', () => {
         play(c)
         settle(c)
       }
-      if (i < 5) action(c, '确认')
+      if (c.short) {
+        expect(i).toBe(5)
+        action(c, '放弃')
+      } else action(c, '确认')
     }
-    expect(c.phase).toBe('终局')
+    if (!c.failed) expect(regionAt(c.round).name).toBe('荒漠盆地')
     expect(c.history.length).toBe(5)
-    if (c.outcome !== '落败') stats.wins++
+    if (c.ranking.find(r => r.id === 0)!.rank === 1 && !c.failed) stats.wins++
     c.balances.forEach((v, id) =>
       expect(v).toBe(
         c.history.reduce((n, row) => n + row[id].profit, rules.cash) -
@@ -270,7 +274,7 @@ it('100 active campaigns with a full lease per operating round', () => {
     upgrades: 0,
     wins: 0,
     byDifficulty: [0, 0, 0],
-    failures: [0, 0, 0, 0, 0],
+    failures: Array(totalRounds).fill(0),
   }
   for (let seed = 0; seed < 100; seed++) {
     const c = new Campaign(seed)
@@ -306,16 +310,26 @@ it('100 active campaigns with a full lease per operating round', () => {
       f.advance(f.left)
       validateBalances(f)
       settle(c)
+      if (c.round < totalRounds && c.round % 5 === 0 && !c.short) {
+        const balances = c.pending.map(b => b.cash)
+        const levels = [...c.levels]
+        const round = c.round
+        action(c, '确认')
+        expect(c.balances).toEqual(balances)
+        expect(c.levels).toEqual(levels)
+        expect(c.round).toBe(round + 1)
+        continue
+      }
       if (c.short) {
         stats.failures[c.round - 1]++
         action(c, '放弃')
-      } else if (c.round < 5) action(c, '确认')
+      } else if (c.round < totalRounds) action(c, '确认')
     }
-    if (c.outcome !== '落败') stats.wins++
+    if (c.ranking.find(r => r.id === 0)!.rank === 1 && !c.failed) stats.wins++
     expect(clone(c).history).toEqual(c.history)
   }
   console.log('Active campaigns', stats)
-}, 180000)
+}, 360000)
 
 it('keeps auction decisions independent of unreported geology and protects prior attempts', () => {
   const c = new Campaign(13)

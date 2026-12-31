@@ -1,7 +1,16 @@
 <script setup lang="ts">
+import { regionAt, roundsPerRegion, totalRounds } from '../../sim/regions'
 import { ref } from 'vue'
 import { money } from '../../sim/model'
+import TownWind from './TownWind.vue'
 import SoundControls from './SoundControls.vue'
+
+// Each goose beats five times, coasts, then resumes at its own cadence.
+const flock = [
+  { pose: 'translate(19 22)', cycle: '3.4s', phase: '-0.18s' },
+  { pose: 'translate(53 34) scale(.73)', cycle: '3.05s', phase: '-1.5s' },
+  { pose: 'translate(90 15) scale(.9)', cycle: '3.26s', phase: '-2.67s' },
+]
 
 const places = [
   { name: '科技工坊', key: 'shop', hint: '升级探测、钻井和运输设备，参拍前都可以来工坊。' },
@@ -21,10 +30,10 @@ const hovered = ref('')
 const focused = ref('')
 </script>
 <template>
-  <section class="avenue" aria-label="赤岩镇街道">
+  <section class="avenue" :style="{ backgroundColor: regionAt(round).tint }" :aria-label="regionAt(round).name + '街道'">
     <div class="skyline">
-      <h1>赤岩镇</h1>
-      <span>第 {{ round }} / 5 轮</span>
+      <h1>{{ regionAt(round).name }}</h1>
+      <span>第 {{ round }} / {{ totalRounds }} 轮</span>
       <b>{{ money(cash) }}</b>
       <span>第 {{ rank }} 名</span>
       <div class="tools">
@@ -36,17 +45,26 @@ const focused = ref('')
     </div>
     <p v-if="warning" role="alert">{{ warning }}</p>
     <div aria-hidden="true" class="atmosphere">
-      <svg viewBox="0 0 100 46" class="flock">
-        <path
-          v-for="pos in [
-            'translate(1 10)',
-            'translate(38 29) scale(.73)',
-            'translate(67 4) scale(.9)',
-          ]"
-          :key="pos"
-          :transform="pos"
-          d="M0 0Q10 0 15 7Q23-2 32 0Q21 2 15 12Q9 3 0 0"
-        />
+      <TownWind />
+      <svg viewBox="0 0 108 52" class="flock">
+        <g
+          v-for="bird in flock"
+          :key="bird.pose"
+          :transform="bird.pose"
+          :style="{ '--cycle': bird.cycle, '--phase': bird.phase }"
+        >
+          <g class="goose">
+            <g v-for="side in [1, -1]" :key="side" :transform="'scale(' + side + ' 1)'">
+              <g class="wing">
+                <path d="M-1 0 Q3 -3 8 -2 L9 0 Q4 0 0 2Z" />
+                <g transform="translate(8 -1)">
+                  <path class="tip" d="M-1 -1 Q5 -2 10 1 Q5 0 1 1.3 L-1 1Z" />
+                </g>
+              </g>
+            </g>
+            <path d="M-6 0 Q-5 -2 -3 -1 L0 -1 Q2 -1 4 2 L1 1.5 Q-1 3 -3 0Z" />
+          </g>
+        </g>
       </svg>
       <i
         class="lamp"
@@ -82,7 +100,7 @@ const focused = ref('')
       <span>{{ place.name }}</span>
     </button>
     <div class="guide" id="town-hint">
-      {{ hovered || focused || '点击建筑进入 · 先到工坊升级，再去拍卖行选地' }}
+      {{ hovered || focused || (round <= roundsPerRegion ? '点击建筑进入 · 先到工坊升级，再去拍卖行选地' : regionAt(round).hint) }}
     </div>
   </section>
 </template>
@@ -94,6 +112,7 @@ const focused = ref('')
   aspect-ratio: 16/9;
   container-type: inline-size;
   background: url('../red-rock.webp') center / 100% 100% no-repeat;
+  background-blend-mode: luminosity;
   box-shadow: 0 0 4vw #200e12aa;
   user-select: none;
   .skyline {
@@ -275,16 +294,29 @@ const focused = ref('')
   }
   .flock {
     position: absolute;
-    width: 6.4%;
+    width: 7%;
     height: auto;
     left: 31%;
-    top: 12%;
+    top: 9.8%;
     fill: #402825;
     stroke: none;
   }
   @media (prefers-reduced-motion: no-preference) {
     .flock {
-      animation: drift 32s linear infinite;
+      animation: drift 32s linear -19s infinite;
+      .goose,
+      .wing,
+      .tip {
+        transform-origin: 0 0;
+        animation: lift var(--cycle) ease-in-out var(--phase) infinite;
+      }
+      .wing {
+        animation-name: stroke;
+      }
+      .tip {
+        animation-name: bend;
+        animation-delay: calc(var(--phase) + 65ms);
+      }
     }
     .dust {
       animation: breeze 7s ease-in-out infinite;
@@ -292,17 +324,95 @@ const focused = ref('')
     .lamp {
       animation: glow 2.6s ease-in-out infinite alternate;
     }
-    .lamp:nth-child(3) {
+    .lamp:nth-child(4) {
       animation-delay: -1.2s;
     }
   }
 }
 @keyframes drift {
-  from {
-    translate: 1150% 0;
+  0% {
+    translate: 1020% 12%;
   }
-  to {
-    translate: -630% -22%;
+  32% {
+    translate: 535% 24%;
+  }
+  43% {
+    translate: 368% -23%;
+  }
+  54% {
+    translate: 200% -24%;
+  }
+  78% {
+    translate: -165% 30%;
+  }
+  100% {
+    translate: -500% 4%;
+  }
+}
+@keyframes stroke {
+  0%,
+  72%,
+  100% {
+    transform: rotate(-9deg);
+  }
+  4%,
+  18%,
+  32%,
+  46%,
+  60% {
+    transform: rotate(-39deg);
+  }
+  11%,
+  25%,
+  39%,
+  53%,
+  67% {
+    transform: rotate(26deg);
+  }
+}
+@keyframes bend {
+  0%,
+  72%,
+  100% {
+    transform: rotate(4deg);
+  }
+  4%,
+  18%,
+  32%,
+  46%,
+  60% {
+    transform: rotate(13deg);
+  }
+  11%,
+  25%,
+  39%,
+  53%,
+  67% {
+    transform: rotate(-16deg);
+  }
+}
+@keyframes lift {
+  0%,
+  72%,
+  100% {
+    transform: translateY(0);
+  }
+  4%,
+  18%,
+  32%,
+  46%,
+  60% {
+    transform: translateY(1.2px);
+  }
+  11%,
+  25%,
+  39%,
+  53%,
+  67% {
+    transform: translateY(-1.2px);
+  }
+  84% {
+    transform: translateY(-2px);
   }
 }
 @keyframes breeze {

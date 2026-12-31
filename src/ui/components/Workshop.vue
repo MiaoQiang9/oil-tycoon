@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { totalRounds } from '../../sim/regions'
 import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { tech, preview } from '../../sim/upgrades'
 import { money } from '../../sim/model'
@@ -77,7 +78,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', cancel))
   <section class="workshop" aria-label="科技工坊">
     <div class="lintel">
       <h1>科技工坊</h1>
-      <span>第 {{ round }} / 5 轮</span>
+      <span>第 {{ round }} / {{ totalRounds }} 轮</span>
       <b>{{ money(cash) }}</b>
       <span>可投资 {{ money(Math.max(0, cash - threshold)) }}</span>
       <SoundControls />

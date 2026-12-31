@@ -129,6 +129,7 @@ export const economy = {
   speed: 50,
 } as const
 export type Setup = {
+  strata?: true
   polygon?: true
   // Missing on original saves. Preserve those prices and transport timings during replay.
   economy?: typeof economy.version

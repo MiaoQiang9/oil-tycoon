@@ -1,7 +1,4 @@
-import valley from '../valley.webp'
-import structures from '../structures.webp'
-import wagon from '../wagon.webp'
-import scout from '../scout.webp'
+import { fieldArt, imageFor } from '../../runtime/art'
 import type { GameClock } from '../../runtime/GameClock'
 import Phaser from 'phaser'
 import { drawLandscape, SURFACE } from '../landscape'
@@ -29,19 +26,21 @@ export class OilFieldScene extends Phaser.Scene {
     private controls: FieldController,
     private clock: GameClock,
     private ready: () => void,
+    private tint?: string,
   ) {
     super('oilfield')
   }
 
   preload() {
-    this.load.image('valley', valley)
-    this.load.image('structures', structures)
-    this.load.image('wagon', wagon)
-    this.load.image('scout', scout)
+    for (const [key, url] of Object.entries(fieldArt)) {
+      const image = imageFor(url)
+      if (image) this.textures.addImage(key, image)
+      else this.load.image(key, url)
+    }
   }
 
   create() {
-    drawLandscape(this)
+    drawLandscape(this, this.tint)
     this.view = new FieldView(this, !!this.controls.field.setup.m3)
     const point = (pointer: Phaser.Input.Pointer) => {
       const { x, y } = this.cameras.main.getWorldPoint(pointer.x, pointer.y)
@@ -75,7 +74,7 @@ export class OilFieldScene extends Phaser.Scene {
     this.input.on('pointerupoutside', () => {
       if (this.controls.dragging) cancel()
     })
-    this.ready()
+    this.game.events.once(Phaser.Core.Events.POST_RENDER, this.ready)
   }
 
   update(_time: number, delta: number) {

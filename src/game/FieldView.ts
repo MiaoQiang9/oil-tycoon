@@ -1,5 +1,6 @@
 import { RoadArt } from './RoadArt'
 import { surveyor } from './survey'
+import { rockHit } from '../sim/geology'
 import { contour } from '../sim/reservoir'
 import { surveySteps } from '../sim/field'
 import { buildingArt } from './buildings'
@@ -145,29 +146,64 @@ export class FieldView {
         ctx.stroke()
       }
     }
+    const atlas = this.scene.textures.get('rock').getSourceImage() as HTMLImageElement
+    ctx.imageSmoothingQuality = 'high'
     for (const b of f.layout.bands) {
-      ctx.save()
-      const x = X(b),
-        y = Y(b),
-        w = b.width * 2,
-        h = b.height * 2
-      ctx.fillStyle = '#583c3e'
-      ctx.fillRect(x, y, w, h)
-      ctx.strokeStyle = '#e4ac68'
-      ctx.setLineDash([])
-      ctx.strokeRect(x, y, w, h)
-      ctx.beginPath()
-      ctx.rect(x, y, w, h)
-      ctx.clip()
-      ctx.strokeStyle = '#ad7654'
-      ctx.lineWidth = 4
-      for (let i = -h; i < w; i += 14) {
+      const { x, depth, width, height } = b
+      const blocks = b.pieces ?? [
+        [
+          b,
+          { x: x + width, depth },
+          { x: x + width, depth: depth + height },
+          { x, depth: depth + height },
+        ],
+      ]
+      for (const [index, vertices] of blocks.entries()) {
+        const xs = vertices.map(X),
+          ys = vertices.map(Y)
+        const left = Math.min(...xs),
+          top = Math.min(...ys)
+        const w = Math.max(...xs) - left,
+          h = Math.max(...ys) - top
+        ctx.save()
+        ctx.setLineDash([])
         ctx.beginPath()
-        ctx.moveTo(x + i, y + h)
-        ctx.lineTo(x + i + h, y)
-        ctx.stroke()
+        for (const p of vertices) ctx.lineTo(X(p), Y(p))
+        ctx.closePath()
+        ctx.fillStyle = '#442325'
+        ctx.shadowColor = '#270e18'
+        ctx.shadowBlur = 5
+        ctx.shadowOffsetY = 3
+        ctx.fill()
+        ctx.shadowColor = 'transparent'
+        ctx.clip()
+        // Sample different outcrops of the shale strip for adjacent blocks.
+        ctx.drawImage(
+          atlas,
+          (x + index * 127) % 311,
+          402 + ((depth * 3 + index * 59) % 53),
+          310,
+          170,
+          left,
+          top,
+          w,
+          h,
+        )
+        // Light the rock face without tracing its silhouette.
+        ctx.translate(left, top)
+        ctx.scale(w, h)
+        const light = ctx.createRadialGradient(0.32, 0.22, 0, 0.32, 0.22, 0.63)
+        light.addColorStop(0, '#ffbc7359')
+        light.addColorStop(1, '#ffbc7300')
+        ctx.fillStyle = light
+        ctx.fillRect(0, 0, 1, 1)
+        const shade = ctx.createLinearGradient(0, 0.22, 0.24, 1)
+        shade.addColorStop(0, '#28132500')
+        shade.addColorStop(1, '#281325a6')
+        ctx.fillStyle = shade
+        ctx.fillRect(0, 0, 1, 1)
+        ctx.restore()
       }
-      ctx.restore()
     }
     for (const [i, d] of [...f.deposits, ...f.layout.rocks].entries()) {
       if (!d.revealed && !f.result && !f.scans.length) continue
@@ -186,22 +222,24 @@ export class FieldView {
       ctx.beginPath()
 
       if (!('oil' in d)) {
-        ctx.ellipse(x, y, 2 * d.rx, 2 * d.ry, 0, 0, Math.PI * 2)
-        ctx.fillStyle = '#45414a'
-        ctx.strokeStyle = '#bdaba0'
-        ctx.fill()
-        ctx.stroke()
-        ctx.clip()
-        ctx.fillStyle = '#8c8282'
-        ctx.beginPath()
-        ctx.moveTo(x - 2 * d.rx, y + 3)
-        ctx.lineTo(x - d.rx / 2, y - d.ry * 0.65)
-        ctx.lineTo(x + d.rx, y - d.ry * 0.25)
-        ctx.lineTo(x + d.rx * 2, y - d.ry * 2)
-        ctx.lineTo(x - d.rx * 2, y - d.ry * 2)
-        ctx.fill()
-        ctx.fillStyle = '#302c35'
-        ctx.fillRect(x - 2 * d.rx, y + d.ry, 4 * d.rx, d.ry)
+        // Rows in the transparent atlas end at y=196 and y=396, above the shale.
+        const variant = (i - f.deposits.length + d.rx) % 4
+        const w = 4 * d.rx,
+          h = 4 * d.ry
+        ctx.shadowColor = '#210f18'
+        ctx.shadowBlur = 5
+        ctx.shadowOffsetY = 3
+        ctx.drawImage(
+          atlas,
+          variant % 2 ? 314 : 0,
+          variant < 2 ? 0 : 198,
+          313,
+          196,
+          x - w / 2,
+          y - h / 2,
+          w,
+          h,
+        )
         ctx.restore()
         continue
       }
@@ -348,6 +386,16 @@ export class FieldView {
         this.line(color, 5, X(cmd.at) - 34, SURFACE, X(cmd.at) + 34, SURFACE)
       } else {
         const p = f.wells[cmd.well].path[cmd.node ?? cmd.version - 1]
+        // Reveal the exact collision envelope only for known obstacles on the proposed route.
+        for (const r of f.layout.rocks) {
+          if (!r.revealed || rockHit(p, cmd.at, r) === null) continue
+          g.lineStyle(2, f.config.bit ? gold : 0xff7654).strokeEllipse(
+            X(r),
+            Y(r),
+            4 * r.rx,
+            4 * r.ry,
+          )
+        }
         this.line(ink, 6, X(p), Y(p), X(cmd.at), Y(cmd.at))
         this.line(color, 3, X(p), Y(p), X(cmd.at), Y(cmd.at))
         g.lineStyle(2, color).strokeCircle(X(cmd.at), Y(cmd.at), 7)

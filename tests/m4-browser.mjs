@@ -61,6 +61,9 @@ async function shop(name) {
 async function auction(active = false) {
   if ((await save()).phase === '小镇') {
     await click('拍卖行')
+    if (active) {
+      await p.locator('.lot').nth(1).getByText('起拍 $400', { exact: true }).waitFor()
+    }
     await click('确认参拍')
   }
   if (active) {
@@ -133,29 +136,29 @@ try {
     const current = await p.evaluate(() => window.counts())
     if (counts) assert.deepEqual(current, counts)
     counts = current
-    if (i === 1 || i === 5) {
-      await p.evaluate((i) => {
-        const c = window.controls,
-          f = c.field
-        const pool = [...f.deposits].sort((a, b) => b.oil - a.oil)[0]
-        const cmd = (x) => {
-          const e = f.submit(++c.seq, x)
-          if (e) throw Error(e)
-        }
-        cmd({ kind: '建井', at: { x: pool.x, depth: 0 } })
-        cmd({ kind: '铺管', well: 0, version: 1, at: { x: pool.x, depth: pool.depth } })
-        cmd({ kind: '买车' })
-        if (i === 1) {
-          f.advance(f.left - 10)
-          c.cancel()
-          return
-        }
-        cmd({ kind: '买车' })
-        while (f.left && !f.order) f.advance(1)
-        if (!f.order) throw Error('没有合同')
+    await p.evaluate((i) => {
+      const c = window.controls,
+        f = c.field
+      const pool = [...f.deposits].sort((a, b) => b.oil - a.oil)[0]
+      const cmd = (x) => {
+        const e = f.submit(++c.seq, x)
+        if (e) throw Error(e)
+      }
+      cmd({ kind: '建井', at: { x: pool.x, depth: 0 } })
+      cmd({ kind: '铺管', well: 0, version: 1, at: { x: pool.x, depth: pool.depth } })
+      cmd({ kind: '买车' })
+      // Work each lease. Longer hauls need a second wagon to keep the well pumping.
+      if (i < 5) {
+        if (pool.x > 400) cmd({ kind: '买车' })
+        f.advance(f.left - 10)
         c.cancel()
-      }, i)
-    }
+        return
+      }
+      cmd({ kind: '买车' })
+      while (f.left && !f.order) f.advance(1)
+      if (!f.order) throw Error('没有合同')
+      c.cancel()
+    }, i)
     if (i === 5) {
       await p.locator('.rail').click()
       await click('接受合同')
@@ -172,6 +175,11 @@ try {
       await p.locator('.stamp').click()
       await resume()
       assert.ok((await save()).field.order.reserved > 0)
+      await p.evaluate(() => {
+        const c = window.controls, f = c.field
+        f.advance(f.left - 10)
+        c.cancel()
+      })
     }
     await leave()
     if (i < 5) {
@@ -179,13 +187,38 @@ try {
       await click('确认本轮并回镇')
     } else {
       await resume()
-      assert.equal((await save()).history.length, 5)
-      await snap('final')
+      const before = await save()
+      await snap('settlement')
+      // Recreate the old auto-committed terminal save and reload without its backup.
+      await p.evaluate(() => {
+        const key = 'oil.campaign.v1'
+        const save = JSON.parse(localStorage.getItem(key))
+        const s = save.state
+        s.phase = '终局'
+        s.history.push(s.pending)
+        s.balances = s.pending.map(b => b.cash)
+        s.pending = []
+        s.maps = []
+        delete s.auction
+        localStorage.setItem(key, JSON.stringify(save))
+        localStorage.removeItem(key + '.backup')
+      })
+      await p.reload()
+      await click('继续战役')
+      await click('解锁并前往荒漠盆地')
+      await resume()
+      await p.getByRole('heading', { name: '荒漠盆地' }).waitFor()
+      const after = await save()
+      assert.equal(after.history.length, 5)
+      assert.equal(after.round, 6)
+      assert.deepEqual(after.levels, before.levels)
+      assert.deepEqual(after.balances, before.pending.map(b => b.cash))
+      await snap('basin')
     }
   }
   assert.equal(await p.evaluate(() => localStorage.getItem('oil.round')), old)
-  console.log('五轮战役、低资金重试、在途履约、刷新、终局通过')
-  await click('返回入口 · 新战役')
+  console.log('低资金重试、在途履约、刷新、跨区继承通过')
+  await click('模式选择')
   await p.getByLabel('战役种子').fill('314')
   await click('新建战役')
   await click('确认替换战役')

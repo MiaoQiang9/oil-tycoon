@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" fill="#291c25">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#193646"/><stop offset=".29" stop-color="#58878b"/>
+      <stop offset=".53" stop-color="#f69b57"/><stop offset=".72" stop-color="#ffda83"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#fff9bd"/><stop offset=".35" stop-color="#ffc665" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#fc7f42" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="earth" x2="0" y2="1">
+      <stop stop-color="#ea8747"/><stop offset="1" stop-color="#932f25"/>
+    </linearGradient>
+    <pattern id="dust" width="180" height="90" patternUnits="userSpaceOnUse">
+      <path d="M3 32h27l13 2H9zm54 18h101l-9 2H71zm47-31h51l-18 3h-29zM16 73h51l-21 3H21z" fill="#ffd278" opacity=".25"/>
+    </pattern>
+    <g id="mesa">
+      <path d="M0 200l68-40 30-31 11-108 18-3 7-16L246 0l7 12 15 2 12 119 31 12 48 55Z"/>
+      <path fill="#622536" opacity=".48" d="M0 200l68-40 30-31 11-108 18-3 7-16 43 1-14 13 6 6-11 99 37 25 47 54zm198-179 11-9-2 92-10 17z"/>
+      <path fill="#ffc270" opacity=".65" d="M132 7l2-5L246 0l7 12 15 2 12 119-16-20-9-87-9 21-5-38z"/>
+    </g>
+    <g id="rig" stroke="currentColor" fill="currentColor" stroke-linejoin="round">
+      <path fill="none" stroke-width="13" d="M-109 0L-16-468H16L109 0"/>
+      <path stroke-width="6" fill="none" d="M-104-5L84-115H-84L104-5M-84-115L65-212H-65L84-115M-65-212L47-306H-47L65-212M-47-306L28-398H-28L47-306M-28-398L16-464M28-398L-16-464M0-466V0"/>
+      <path d="M-127 0v-19H127V0M-93-111v-9H93v9M-65-296v-13H65v13M-38-460v-12H38v12"/>
+      <path stroke-width="3" fill="none" d="M-63-309v-25H63v25m-102 0v-25m78 0v25M-36-472v-20H36v20M0-492v-57M-15-458L-78-9M-4-458L-56-9M16-463L68-11"/>
+      <path d="M-74-20v-65l67-16 76 19v62M-83-85l75-25 87 25v7l-87-18-75 18"/>
+      <path fill="#ffad50" stroke="none" d="M-60-70h12v16h-12zm18 0h12v16h-12zm18 0h12v16h-12zM14-70h12v16H14zM32-70h12v16H32z"/>
+      <path fill="#f56d38" stroke="none" d="M2-548Q31-563 60-546T120-541L106-527 118-510Q87-504 59-518T2-515Z"/>
+      <path stroke="#ffbc67" stroke-width="2" fill="none" d="M-117-20L-88-110M-83-122L-22-459M-65-309H65M-38-472H38"/>
+    </g>
+    <path id="cactus" d="M-9 0v-66q-40 0-40-34v-35a8 8 0 0 1 16 0v35q0 16 24 16v-85a10 10 0 0 1 20 0v114q25 0 25-22v-27a8 8 0 0 1 16 0v27q0 39-41 39V0Z"/>
+    <path id="bird" d="M0 0q14-2 23 10Q34-4 48-3 30 2 24 17 14 5 0 0"/>
+    <path id="grass" d="M0 0l-34-18 26 6-10-30 21 31 1-25 6 21 27-21-18 26 22-4-23 17z"/>
+    <style>
+      @media (prefers-reduced-motion:no-preference) {
+        #beam {animation:rock 6s ease-in-out infinite alternate;transform-origin:0 0}
+        @keyframes rock {from{transform:rotate(-7deg)}to{transform:rotate(8deg)}}
+        #birds {animation:glide 24s ease-in-out infinite alternate}
+        @keyframes glide {to{transform:translate(-85px,16px)}}
+      }
+    </style>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1600v900H0z"/>
+  <circle cx="1085" cy="419" r="540" fill="url(#glow)"/>
+  <circle cx="1085" cy="419" r="192" fill="#fff5bb"/>
+  <path opacity=".6" fill="#ffcc87" d="M800 310h267l-32 6H680l64-7zm509-64 291-8v17h-345zm-338 146h-173l-140 7h388zm-82 51h380l-49 4H905zm419-116h292v-14l-130 3-16 5zM32 252h570l-173 12H0z"/>
+  <g id="birds">
+    <use href="#bird" transform="translate(899 220) scale(.72)"/>
+    <use href="#bird" transform="translate(950 188) scale(.5)"/>
+    <use href="#bird" transform="translate(976 229) scale(.42)"/>
+    <use href="#bird" transform="translate(1031 206) scale(.32)"/>
+  </g>
+  <path fill="#ec9255" d="M0 547L196 367l159 142 94-26 114 10 83-58 84 61 60-8 48 29 51-8 92 62 151-75 155 27 103-67 90 13 120-91v300H0z"/>
+  <g fill="#ce6441">
+    <use href="#mesa" transform="translate(660 439) scale(.77 .69)"/>
+    <use href="#mesa" transform="translate(838 471) scale(.46 .55)"/>
+    <use href="#mesa" transform="translate(1346 362) scale(1.14 1.2)"/>
+    <use href="#mesa" transform="translate(-174 278) scale(1.6)"/>
+  </g>
+  <path fill="#b34932" d="M0 578l243-122 90 11 198 114 155-53 62 18 101 28 202-14 103 38 124-50 146-14 176-73v192H0z"/>
+  <path fill="url(#earth)" d="M0 597h1600v303H0z"/>
+  <path fill="url(#dust)" d="M0 597h1600v303H0z"/>
+  <path fill="#ffd278" opacity=".55" d="M856 608l398-2-174 15 91 6-263 27 123 8-421 109-97-7 408-99-161-8 301-30-70-6z"/>
+  <g color="#80352e"><use href="#rig" transform="translate(761 602) scale(.23)"/><use href="#rig" transform="translate(845 603) scale(.15)"/><use href="#rig" transform="translate(1450 614) scale(.45)"/></g>
+  <path fill="#602830" d="M0 704l264-128 268 66 95 53L0 805zm953-28 101-33 299-10 247-53v114l-316-23-225 22z"/>
+  <use href="#rig" color="#332029" transform="translate(1233 654) scale(.99)"/>
+  <g fill="#38202a">
+    <path d="M1352 654v-77q58-15 116 0v77zm128 0v-57q44-12 88 0v57z"/>
+    <path stroke="#e68240" stroke-width="3" d="M1352 582h116m-116 51h116m12-28h88m-88 34h88"/>
+  </g>
+  <path fill="#2b1b24" d="M0 653l60-17 140 32 101 70 211 61 237-33 96-36 227-9 303-34 225 41v172H0Z"/>
+  <g transform="translate(933 599)" stroke="#291c25">
+    <path stroke-width="12" fill="none" d="M-52 129L0 0l52 127m-84-42h65"/>
+    <path d="M-163 137v-41l28-26h40l21 22v45zm-20 8h251v-17h-251z"/>
+    <circle cx="-112" cy="82" r="31" stroke-width="7" fill="none"/>
+    <g id="beam">
+      <path d="M-151-9H135V9h-286zm273-28q38 29 29 94l-34-31z"/>
+      <path stroke-width="7" d="M-132 0l25 101M149 44v94"/>
+    </g>
+    <circle r="14"/><circle r="6" fill="#ee9952"/>
+  </g>
+  <use href="#cactus" transform="translate(1490 758) scale(1.5)"/><use href="#cactus" transform="translate(66 731) scale(1.7)"/>
+  <use href="#cactus" transform="translate(695 783) scale(.55)"/>
+  <use href="#grass" transform="translate(758 775)"/><use href="#grass" transform="translate(1340 708)"/><use href="#grass" transform="translate(1400 724) scale(1.7)"/>
+  <path fill="#1c151d" d="M0 738l177 9 285 93 304-27 197 6 393-46 244-72v199H0z"/>
+</svg>
