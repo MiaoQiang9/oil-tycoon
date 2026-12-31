@@ -1,5 +1,5 @@
 import { generate, stream, checkLayout, layers, weighted } from './geology'
-import { money, rules } from './model'
+import { money, rules, economy } from './model'
 
 export const names = ['旷野油商', '守成石油', '烈日能源', '岩脉勘探']
 export const threshold = 210000
@@ -149,13 +149,19 @@ export class Auction {
   }
 }
 
-export function simulate(seed: number, id: number, cash: number) {
+export function simulate(seed: number, id: number, cash: number, version?: 2) {
   const map = generate(seed)
   const rng = stream(seed, 900 + id)
   const depth = map.pools.reduce((s, p) => s + p.depth, 0) / map.pools.length
+  // Two rigs drill to the top of their deposits. Older campaigns paid for one centre-depth pipe.
+  const pipeMetres =
+    version === economy.version
+      ? (2 * map.pools.reduce((sum, p) => sum + p.depth - p.ry, 0)) / map.pools.length
+      : depth
+  const scan = version === economy.version ? economy.scan : rules.scan
   const cost = Math.min(
     cash,
-    2 * rules.rig + rules.scan + rules.wagon * 2 + Math.round(depth * rules.pipe) + (rng % 15001),
+    2 * rules.rig + scan + rules.wagon * 2 + Math.round(pipeMetres * rules.pipe) + (rng % 15001),
   )
   const seconds = rules.duration / 20 - Math.ceil(depth / rules.drillSpeed)
   const production = Math.floor(((seconds * rules.flow) / 1000) * (0.55 + (rng % 31) / 100))

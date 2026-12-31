@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import SoundControls from './SoundControls.vue'
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
-import { money, barrels, rules } from '../../sim/field'
+import { money, barrels, rules, economy } from '../../sim/field'
 import { routes } from '../../sim/transport'
 import type { Route, Setup } from '../../sim/field'
 import type { Tool } from '../../runtime/FieldController'
@@ -47,6 +48,7 @@ const randomSeed = () => Math.floor(Math.random() * 4294967296)
 let current: Setup = props.setup ??
   candidate?.field.setup ?? {
     m3: true,
+    economy: economy.version,
     random: !!saves?.guided,
     seed: saves?.guided ? randomSeed() : rules.seed,
   }
@@ -93,7 +95,7 @@ function newMap() {
     )
       throw Error('地图重复，请更换种子')
     saves?.complete()
-    launch({ m3: true, random: true, seed })
+    launch({ m3: true, random: true, seed, economy: economy.version })
   } catch (e) {
     message.value = (e as Error).message
   }
@@ -109,14 +111,14 @@ async function copySeed() {
 onMounted(() => {
   if (!start.value) restart()
 })
-const tips = [
-  '选择「扫描」，点击地图正中约 120 米深处。每次 $100。',
+const tips = computed(() => [
+  '选择「扫描」，点击地图正中约 120 米深处。每次 ' + money(hud.scanCost) + '。',
   '选择「建井」，点击油藏正上方地表。',
   '从井口亮点拖到油藏，松开钻探。钻空可从末端续钻。',
   '点击「买车」，马车会自动前往井口。',
   '等待马车完成卸载。可以点击 2× 加速。',
   '首笔油款已到账。',
-]
+])
 const order = computed(() => hud.order)
 const seconds = computed(() =>
   order.value
@@ -148,13 +150,13 @@ function assign(i: number, key: 'mode' | 'tank' | 'threshold', e: Event) {
 }
 onBeforeUnmount(() => session?.destroy())
 
-const prices: Record<string, string> = {
-  扫描: money(rules.scan),
-  建罐: money(rules.tank),
+const prices = computed<Record<string, string>>(() => ({
+  扫描: money(hud.scanCost),
+  建罐: money(hud.tankCost),
   建井: money(rules.rig),
   铺管: money(rules.pipe) + '/米',
   买车: money(rules.wagon),
-}
+}))
 const tools = [
   [
     '扫描',
@@ -240,6 +242,7 @@ const tools = [
           <button v-if="saves" @click="menu">五轮战役</button>
           <button v-if="bridge" @click="menu">{{ label }} · 返回</button>
           <button @click="session?.choose('帮助')">帮助</button>
+          <SoundControls />
           <button v-if="bridge" class="stamp" @click="session?.checkpoint()">
             {{ noticeText }}
           </button>
@@ -368,7 +371,12 @@ const tools = [
             </h2>
             <p v-if="!hud.vehicles">请先买车，再为每辆马车指定运输路线。</p>
             <template v-else>
-              <p>自动模式低价入罐，达到最低价时优先卖出库存。改派从下一趟生效。</p>
+              <p>
+                自动模式低价入罐，达到最低价时优先卖出库存。改派从下一趟生效。
+                <template v-if="hud.economy === economy.version">
+                  有储罐时，最后 {{ economy.clearanceSeconds }} 秒自动车不限价清仓。
+                </template>
+              </p>
               <div class="dispatch list">
                 <div v-for="(v, i) in hud.fleet" :key="i" class="route">
                   <div>
@@ -438,7 +446,7 @@ const tools = [
               {{ hud.panel === '入门' ? '开采第一桶油' : '油田手册' }}<small>租期 7 分钟</small>
             </h2>
             <template v-if="hud.panel === '入门'">
-              <p>先用 $100 扫描地下，再建井、铺管，买一辆马车把油送去出售。</p>
+              <p>先用 {{ money(hud.scanCost) }} 扫描地下，再建井、铺管，买一辆马车把油送去出售。</p>
               <p>第一步，选择「扫描」，点击地图中央约 120 米深处。</p>
               <footer>
                 <button @click="menu">五轮战役</button
@@ -455,7 +463,7 @@ const tools = [
                     : '遇灰岩停钻，从亮点绕行。'
                 }}
               </p>
-              <p>买车后自动售油。低价可入罐，高价出罐。卸完才收款。</p>
+              <p>买车后自动售油，卸完才收款。先买一辆，井口经常满仓时再增购。</p>
               <p>首单后查看铁路货站。接单后在调度里指定履约车，缺交会扣款。</p>
               <p>空格暂停，Esc 取消。<span v-if="!bridge">点击顶栏油田名换图或指定种子。</span></p>
               <footer><button @click="session?.close()">返回油田</button></footer>

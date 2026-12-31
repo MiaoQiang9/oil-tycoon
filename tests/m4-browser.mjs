@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright-core'
+import { launchBrowser, shot } from './launch-browser.mjs'
 import { createServer } from 'vite'
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' })
+const browser = await launchBrowser()
 const dev = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false } })
 await dev.listen()
 const p = await browser.newPage({ viewport: { width: 1280, height: 720 } })
@@ -39,7 +39,7 @@ const button = (name) => p.getByRole('button', { name, exact: typeof name === 's
 const click = (name) => button(name).click()
 const save = () => p.evaluate(() => JSON.parse(localStorage.getItem('oil.campaign.v1')).state)
 const snap = async (label) =>
-  p.screenshot({ path: '.playwright/m4-' + label + '.png', fullPage: true })
+  p.screenshot({ path: shot('m4-' + label), fullPage: true })
 const resume = async () => {
   const before = await save()
   await p.reload()

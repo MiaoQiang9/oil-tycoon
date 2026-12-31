@@ -38,10 +38,12 @@ function decode(raw: string) {
   const data = JSON.parse(raw)
   if (
     data.schema !== undefined &&
-    (data.schema !== 1 || data.rules !== 1 || data.generator !== version)
+    (data.schema !== 1 || ![1, 2].includes(data.rules) || data.generator !== version)
   )
     throw new UnknownVersion()
   if (data.schema !== 1 || !Number.isSafeInteger(data.time) || data.time <= 0) throw Error()
+  if (data.rules === 2 ? data.state.economy !== 2 : data.state.economy !== undefined)
+    throw Error('战役经济版本不一致')
   const campaign = recover(data.state)
   validate(campaign, data.clock)
   return { campaign, clock: data.clock, time: data.time } as SavedCampaign
@@ -108,7 +110,7 @@ export class CampaignSaves {
       const time = Date.now()
       const raw = JSON.stringify({
         schema: 1,
-        rules: 1,
+        rules: c.economy ?? 1,
         generator: version,
         time,
         clock,

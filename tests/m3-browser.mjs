@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright-core'
+import { launchBrowser, shot } from './launch-browser.mjs'
 import { createServer } from 'vite'
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' })
+const browser = await launchBrowser()
 const dev = await createServer({ server: { host: '127.0.0.1', port: 0 } })
 await dev.listen()
 const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
@@ -41,6 +41,8 @@ const drill = async (x, y) => {
 try {
   await tool('开始教学')
   await tool('暂停')
+  assert.equal((await hud()).scanCost, 6000)
+  assert.equal((await hud()).tankCost, 12000)
   await drill(320, 120)
   await fast(600)
   await tool('买车')
@@ -71,9 +73,9 @@ try {
     c.cancel()
   })
   assert.ok((await hud()).order)
-  await page.screenshot({ path: '.playwright/m3-field.png' })
+  await page.screenshot({ path: shot('m3-field') })
   await page.locator('.rail').click()
-  await page.screenshot({ path: '.playwright/m3-rail.png' })
+  await page.screenshot({ path: shot('m3-rail') })
   await tool('接受合同')
   await tool('分配履约车')
   await page.getByLabel('路线').selectOption('履约')
@@ -93,7 +95,7 @@ try {
   await page.close()
   page = await open()
   await page.getByRole('button', { name: '继续游戏' }).waitFor()
-  await page.screenshot({ path: '.playwright/m3-continue.png' })
+  await page.screenshot({ path: shot('m3-continue') })
   await tool('继续游戏')
   await page.waitForTimeout(400)
   assert.equal((await hud()).step, before.step)
@@ -109,7 +111,7 @@ try {
   assert.equal(after.closed[0].status, '已完成')
   await tool('撤场')
   await tool('确认撤场')
-  await page.screenshot({ path: '.playwright/m3-bill.png' })
+  await page.screenshot({ path: shot('m3-bill') })
   await tool('重新开始')
   await page.waitForTimeout(350)
   assert.equal((await hud()).seed, 0)
@@ -149,7 +151,7 @@ try {
   console.log('刷新、关闭重开、铁路履约、重试与换图通过')
 } catch (e) {
   console.error(await page.locator('body').innerText())
-  await page.screenshot({ path: '.playwright/m3-fail.png' })
+  await page.screenshot({ path: shot('m3-fail') })
   throw e
 } finally {
   await context.close()

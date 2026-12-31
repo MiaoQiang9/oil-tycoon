@@ -1,6 +1,7 @@
 import { it, expect } from 'vitest'
 import { Field, rules, type Command } from '../src/sim/field'
 import { generate, checkLayout, parseSeed } from '../src/sim/geology'
+import { eta } from '../src/sim/transport'
 import { forecast, order } from '../src/sim/rail'
 import { restore, keys, Saves, validateBalances } from '../src/runtime/Saves'
 
@@ -31,10 +32,10 @@ function checkpoint(f: Field) {
   return r.field
 }
 
-it('100 seeds × 2 layouts, 3 strategies × 8400 ticks', () => {
+it('100 seeds × 2 layouts, 4 strategies × 8400 ticks', () => {
   const layouts = new Set<string>(),
     costs: number[] = [],
-    profits: number[][] = [[], [], []]
+    profits: number[][] = [[], [], [], []]
   let fallback = 0
   for (let seed = 0; seed < 100; seed++) {
     const map = generate(seed)
@@ -47,14 +48,14 @@ it('100 seeds × 2 layouts, 3 strategies × 8400 ticks', () => {
       fallback++
       console.log('保底种子', seed)
     }
-    for (let strategy = 0; strategy < 3; strategy++) {
-      const f = new Field({ random: true, m3: true, seed })
+    for (let strategy = 0; strategy < 4; strategy++) {
+      const f = new Field({ random: true, m3: true, seed, economy: 2 })
       const [p, q] = [...f.deposits].sort((a, b) => b.oil - a.oil)
       send(f, { kind: '扫描', at: { x: p.x, depth: p.depth } })
       build(f, p.x, p.depth)
       if (strategy === 1) send(f, { kind: '建罐', at: { x: p.x < 340 ? 480 : 160, depth: 0 } })
       if (strategy === 2) build(f, q.x, q.depth)
-      for (let n = 0; n < 3 && f.cash >= rules.wagon; n++) {
+      for (let n = 0; n < (strategy === 3 ? 1 : 3) && f.cash >= rules.wagon; n++) {
         send(f, { kind: '买车' })
         if (strategy === 1) f.route(n, '自动', 0, 150)
       }
@@ -63,9 +64,16 @@ it('100 seeds × 2 layouts, 3 strategies × 8400 ticks', () => {
       profits[strategy].push(f.result!.profit / 100)
     }
   }
+  // Storage should pay for itself on some price paths without dominating direct sales.
+  const storageWins = profits[1].filter((value, i) => value > profits[0][i]).length
+  expect(storageWins).toBeGreaterThanOrEqual(20)
+  expect(storageWins).toBeLessThanOrEqual(80)
+  expect(profits[3].filter((profit) => profit >= 0).length).toBeGreaterThanOrEqual(45)
   expect(layouts.size).toBeGreaterThan(90)
   expect(checkLayout(generate(1, 0))).toBeTruthy()
   console.log(
+    '自动优于三车直售',
+    storageWins,
     '地图',
     layouts.size,
     '保底',
@@ -73,13 +81,13 @@ it('100 seeds × 2 layouts, 3 strategies × 8400 ticks', () => {
     '预算分',
     Math.min(...costs),
     Math.max(...costs),
-    '利润 P10/P50/P90',
+    '三车直售、自动储运、双井扩产、单车直售利润 P10/P50/P90',
     profits.map((a) => {
       a.sort((x, y) => x - y)
       return [a[9], a[49], a[89]]
     }),
   )
-}, 60000)
+}, 120000)
 
 it('seed validation, seed streams and public ground quote', () => {
   for (const s of ['-1', '1.2', 'abc', '4294967296', '']) expect(() => parseSeed(s)).toThrow()
@@ -108,13 +116,17 @@ it('seed validation, seed streams and public ground quote', () => {
   g.layout.rocks.push({ x: 160, depth: 80, rx: 12, ry: 10, revealed: false })
   build(g, 150, 120)
   g.advance(480)
-  expect(g.quote({ ...cmd, version: g.wells[0].path.length, at: { x: 100, depth: 85 } }).error).toBe('')
+  expect(
+    g.quote({ ...cmd, version: g.wells[0].path.length, at: { x: 100, depth: 85 } }).error,
+  ).toBe('')
 })
 it('mid-hard-layer save and repeated same seed recovery', () => {
   for (let seed = 0; seed < 100; seed++) {
     const f = new Field({ ...setup, random: true, seed })
     const p = f.deposits.find((d) =>
-      f.layout.bands.some((b) => d.x >= b.x && d.x <= b.x + b.width && d.depth - d.ry > b.depth + 3),
+      f.layout.bands.some(
+        (b) => d.x >= b.x && d.x <= b.x + b.width && d.depth - d.ry > b.depth + 3,
+      ),
     )
     if (!p) continue
     const b = f.layout.bands.find(
@@ -305,4 +317,46 @@ it('读档后合同到期前后与不间断运行相同', () => {
   end.advance(8400)
   expect(end.finish()).toEqual(original.finish())
   expect(end.ledger).toEqual(original.ledger)
+})
+
+it('旧局保留旧价格，新局按新价格扣款且在途存档可重放', () => {
+  for (const modern of [false, true]) {
+    const f = new Field(modern ? { ...setup, economy: 2 } : setup)
+    send(f, { kind: '扫描', at: { x: 320, depth: 120 } })
+    send(f, { kind: '建罐', at: { x: 220, depth: 0 } })
+    expect(f.cash).toBe(modern ? 282000 : 255000)
+    build(f)
+    send(f, { kind: '买车' })
+    f.advance(540)
+    expect(f.wagons[0].phase).toBe('取货')
+    const copy = checkpoint(f)
+    const arrival = eta(f, f.wagons[0])!
+    copy.advance(900)
+    f.advance(arrival - 1)
+    expect(f.sold).toBe(0)
+    f.advance(1)
+    expect(f.sold).toBe(40000)
+    f.advance(900 - arrival)
+    expect(copy.exportState()).toEqual(f.exportState())
+  }
+})
+
+it('有罐的自动车从最后 60 秒开始清仓，手动入罐与旧局仍遵守原调度', () => {
+  for (const [modern, mode, left, sell] of [
+    [true, '自动', 1201, false],
+    [true, '自动', 1200, true],
+    [true, '入罐', 1200, false],
+    [false, '自动', 1200, false],
+  ] as const) {
+    const f = new Field(modern ? { ...setup, economy: 2 } : setup)
+    build(f)
+    send(f, { kind: '建罐', at: { x: 220, depth: 0 } })
+    f.advance(f.duration - left - 1)
+    send(f, { kind: '买车' })
+    expect(f.route(0, mode, 0, 240)).toBe('')
+    f.market.price = 60
+    f.advance(1)
+    expect(f.wagons[0].destination).toBe(sell ? -1 : 0)
+    validateBalances(f)
+  }
 })

@@ -157,9 +157,9 @@ export class FieldController {
       w = f.wells[this.selected]
     const last = f.ledger.at(-1)
     let hint = f.scans.length ? '选择「建井」，点击地表放置井架' : '选择「扫描」，点击地下寻找油藏'
-    if (this.tool === '扫描') hint = '点击地下扫描 · 半径 ' + f.config.radius + ' 米 · $100'
+    if (this.tool === '扫描') hint = '点击地下扫描 · 半径 ' + f.config.radius + ' 米 · ' + money(f.scanCost)
     else if (this.tool === '建罐')
-      hint = '点击地表建罐 · 容量 ' + barrels(f.config.tankSize) + ' 桶 · $350'
+      hint = '点击地表建罐 · 容量 ' + barrels(f.config.tankSize) + ' 桶 · ' + money(f.tankCost)
     else if (!f.remaining) hint = '油藏已枯竭，马车将运完余油'
     else if (this.tool === '建井') hint = '点击地表建井 · ' + money(rules.rig) + '　Esc 取消'
     else if (this.tool === '铺管') hint = '从亮点按住拖向油藏，松开施工'
@@ -192,7 +192,7 @@ export class FieldController {
             : '钻空'
           : !f.hasSupply(w)
             ? '已枯竭'
-            : w.oil === rules.buffer
+            : w.oil === f.buffer
               ? '满井停泵'
               : '采油中'
     const first = f.ledger.find((e) => e.reason === '售油')
@@ -225,6 +225,9 @@ export class FieldController {
       actionNote: this.note,
       fallback: f.layout.fallback,
       cash: f.cash,
+      scanCost: f.scanCost,
+      tankCost: f.tankCost,
+      economy: f.setup.economy,
       left: f.left,
       price: f.market.price,
       history: f.market.history,
@@ -247,7 +250,7 @@ export class FieldController {
       selected: this.selected,
       status,
       well: w
-        ? barrels(w.oil) + ' / ' + barrels(rules.buffer) + ' 桶 · ' + barrels(w.flow) + ' 桶/秒'
+        ? barrels(w.oil) + ' / ' + barrels(f.buffer) + ' 桶 · ' + barrels(w.flow) + ' 桶/秒'
         : '',
       vehicles: f.wagons.length,
       transit: f.wagons.map((v) => v.phase).join(' · '),

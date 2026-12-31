@@ -4,6 +4,7 @@ import { STEP } from '../runtime/GameClock'
 import {
   rules,
   Market,
+  economy,
   deposits,
   money,
   addsArea,
@@ -42,6 +43,10 @@ export type Action = { step: number } & (
 export class Field {
   cash: number
   readonly config: FieldConfig
+  readonly scanCost: number
+  readonly tankCost: number
+  readonly buffer: number
+  readonly speed: number
   sold = 0
   revenue = 0
   private exact = 0
@@ -66,6 +71,11 @@ export class Field {
   actions: Action[] = []
   constructor(readonly setup: Setup = {}) {
     this.config = Object.freeze({ ...(setup.config ?? rules) })
+    const costs = setup.economy === economy.version ? economy : rules
+    this.scanCost = costs.scan
+    this.tankCost = costs.tank
+    this.speed = costs.speed
+    this.buffer = setup.economy === economy.version ? 2 * this.config.capacity : rules.buffer
     this.cash = this.config.cash
     this.duration = setup.duration ?? rules.duration
     const seed = setup.seed ?? rules.seed
@@ -141,12 +151,12 @@ export class Field {
       const { x, depth } = cmd.at
       if (!Number.isFinite(x) || !Number.isFinite(depth)) error = '位置无效'
       else if (cmd.kind === '扫描') {
-        cost = rules.scan
+        cost = this.scanCost
         if (depth <= 0 || depth > rules.depth || x < 0 || x > rules.width)
           error = '请在地下选择扫描中心'
         else if (!addsArea(cmd.at, this.scans, this.config.radius)) error = '该范围已经探明'
       } else if (cmd.kind !== '铺管') {
-        cost = cmd.kind === '建井' ? rules.rig : rules.tank
+        cost = cmd.kind === '建井' ? rules.rig : this.tankCost
         if (Math.abs(depth) > 10) error = '请靠近地表放置'
         else if (x < rules.minX || x > (this.setup.m3 ? rules.rail - rules.spacing : rules.maxX))
           error = '请避开交易站和地图边缘'
@@ -472,7 +482,7 @@ export class Field {
     for (let i = 0; i < steps && !this.result; i++) {
       this.step++
       // Only the previously completed network is eligible for this tick.
-      produce(this.wells, this.deposits, this.config.flow)
+      produce(this.wells, this.deposits, this.config.flow, this.buffer)
       for (const w of this.wells) if (w.drill) this.construct(w)
       this.market.update(this.step)
       this.wagons.forEach((v, id) => transport(this, v, id))

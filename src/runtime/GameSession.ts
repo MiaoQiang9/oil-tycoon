@@ -117,10 +117,12 @@ export class GameSession {
       width: 1280,
       height: 720,
       banner: false,
+      // The terrain covers the entire canvas. Keep it when no scene render is needed.
+      render: { clearBeforeRender: false },
       audio: { noAudio: true },
       fps: { smoothStep: false },
       scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-      scene: new OilFieldScene(this.tick, this.controls),
+      scene: new OilFieldScene(this.tick, this.controls, this.clock),
     })
     this.resize = new ResizeObserver(() => this.game.scale.refresh())
     this.resize.observe(host)

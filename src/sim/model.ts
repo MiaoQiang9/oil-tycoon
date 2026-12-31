@@ -120,7 +120,16 @@ export type FieldConfig = Readonly<
     'cash' | 'radius' | 'drillSpeed' | 'flow' | 'capacity' | 'transferMs' | 'tankSize' | 'bonus'
   > & { bit?: boolean }
 >
+export const economy = {
+  version: 2,
+  scan: 6000,
+  tank: 12000,
+  clearanceSeconds: 60,
+  speed: 50,
+} as const
 export type Setup = {
+  // Missing on original saves. Preserve those prices and transport timings during replay.
+  economy?: typeof economy.version
   config?: FieldConfig
   random?: boolean
   m3?: boolean

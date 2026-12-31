@@ -5,7 +5,7 @@ import { STEP, type Speed } from './GameClock'
 export const keys = { main: 'oil.round', backup: 'oil.backup', guide: 'oil.guide' }
 export type Save = {
   schemaVersion: 1
-  configVersion: 1
+  configVersion: 1 | 2
   generator: number
   runId: string
   revision: number
@@ -28,7 +28,7 @@ export function restore(raw: string): Recovered {
   const r: Save = JSON.parse(raw)
   if (
     r?.schemaVersion !== undefined &&
-    (r.schemaVersion !== 1 || r.configVersion !== 1 || r.generator !== version)
+    (r.schemaVersion !== 1 || ![1, 2].includes(r.configVersion) || r.generator !== version)
   )
     throw new Incompatible('存档版本不兼容')
   check(
@@ -55,12 +55,13 @@ export function restore(raw: string): Recovered {
     c.m3 === true &&
       typeof c.random === 'boolean' &&
       parseSeed(String(c.seed)) === c.seed &&
-      Object.keys(c).every((k) => ['m3', 'random', 'seed'].includes(k)),
+      (r.configVersion === 2 ? c.economy === 2 : c.economy === undefined) &&
+      Object.keys(c).every((k) => ['m3', 'random', 'seed', 'economy'].includes(k)),
   )
   check(
     Number.isInteger(s.step) && s.step >= 0 && s.step <= rules.duration && Array.isArray(s.actions),
   )
-  const f = new Field({ m3: true, random: c.random, seed: c.seed })
+  const f = new Field({ ...c })
   for (const a of s.actions) {
     check(
       Number.isInteger(a.step) &&
@@ -95,7 +96,7 @@ export function validateBalances(f: Field) {
   check(inventory.every((t) => t.oil >= t.reserved && t.reserved >= 0))
   check(
     f.wells.every(
-      (w) => w.oil <= rules.buffer && w.links.every((l, i) => l.parent < i && l.parent >= -1),
+      (w) => w.oil <= f.buffer && w.links.every((l, i) => l.parent < i && l.parent >= -1),
     ),
   )
   check(f.tanks.every((t) => t.incoming >= 0 && t.oil + t.incoming <= f.config.tankSize))
@@ -180,7 +181,7 @@ export class Saves {
       validateBalances(f)
       const record: Save = {
         schemaVersion: 1,
-        configVersion: 1,
+        configVersion: f.setup.economy ?? 1,
         generator: version,
         runId,
         revision: this.rev + 1,

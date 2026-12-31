@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, shallowRef, triggerRef, ref } from 'vue'
-import GameCanvas from './components/GameCanvas.vue'
+import { defineAsyncComponent, computed, shallowRef, triggerRef, ref } from 'vue'
+import { provideSound } from '../runtime/sound'
+import SoundControls from './components/SoundControls.vue'
 import { Campaign } from '../sim/campaign'
 import { ceiling, names, threshold } from '../sim/auction'
 import { tech, preview } from '../sim/upgrades'
@@ -11,11 +12,13 @@ import { CampaignSaves } from '../runtime/CampaignSaves'
 import type { CampaignBridge } from '../runtime/GameSession'
 import { formatTime, STEP } from '../runtime/GameClock'
 
+const GameCanvas = defineAsyncComponent(() => import('./components/GameCanvas.vue'))
 const saves = new CampaignSaves()
 const mode = ref<'独立局' | '入口' | '战役'>(saves.candidate || saves.locked ? '入口' : '独立局')
 const single = shallowRef(browserSaves().candidate)
 const c = shallowRef(saves.candidate?.campaign)
 const bridge = shallowRef<CampaignBridge>()
+provideSound(computed(() => mode.value === '独立局' || (mode.value === '战役' && !!bridge.value)))
 const clock = shallowRef(saves.candidate?.clock)
 const seed = ref(''),
   warning = ref(saves.warning),
@@ -123,6 +126,7 @@ function advance(fast = false) {
     <div class="book">
       <div class="line">
         <strong>◆　旷野油商　/　赤岩镇</strong>
+        <SoundControls />
         <template v-if="mode === '战役'">
           <button @click="save">{{ notice }}</button>
           <button @click="menu">模式选择</button>
@@ -220,6 +224,7 @@ function advance(fast = false) {
             <div v-for="(p, i) in shop" :key="i" class="card">
               <b>{{ p.name }} · Lv.{{ p.level }}</b>
               <p>{{ p.current }} {{ p.next ? '→ ' + p.next : '' }}</p>
+              <small v-if="i === 3 && c.economy">井口同步扩容，可暂存两车原油</small>
               <small v-if="i === 7">需钻速一级 · 岩内 $12/米，速度 ¼</small>
               <p v-if="p.cost">{{ money(p.cost) }} · 购后 {{ money(p.after) }}</p>
               <button

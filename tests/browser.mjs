@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright-core'
+import { launchBrowser, shot } from './launch-browser.mjs'
 import { createServer, preview } from 'vite'
 
 const server = { host: '127.0.0.1', port: 0 }
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' })
+const browser = await launchBrowser()
 let dev, prod
 try {
   dev = await createServer({ server })
@@ -26,7 +26,7 @@ try {
     await page.waitForFunction(() => document.querySelector('.time').textContent.trim() !== '00:00')
     assert.match(await page.locator('.balance').innerText(), /\$3,000/)
     assert.equal(await page.locator('nav button:disabled').count(), 0)
-    await page.screenshot({ path: '.playwright/field.png' })
+    await page.screenshot({ path: shot('field') })
     console.log('首屏通过', url)
   }
 
@@ -154,13 +154,13 @@ try {
   await until(() => window.hud.transit === '装载')
   await until(() => window.hud.transit === '送油')
   await wait(1150)
-  await page.screenshot({ path: '.playwright/transport.png' })
+  await page.screenshot({ path: shot('transport') })
   await until(() => window.hud.transit === '卸载')
   await cash(175000)
   await until(() => window.hud.sold === 40000 && window.hud.transit === '取货')
   await cash(181000)
   assert.match((await state()).receipt, /售油.*60/)
-  await page.screenshot({ path: '.playwright/sale.png' })
+  await page.screenshot({ path: shot('sale') })
   await page.evaluate(() => window.unmountGame())
   await canvas.waitFor({ state: 'detached' })
   await page.evaluate(() => window.mountGame())
@@ -193,7 +193,35 @@ try {
   await drag()
   await page.mouse.up()
   await cash(170000)
-  await fast(600)
+  // Sample only the game canvas so changing HUD text cannot satisfy motion checks.
+  const pixels = async (x, y, w, h) => {
+    return page.evaluate(
+      async ([x, y, w, h]) => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const ctx = document.querySelector('canvas').getContext('2d')
+        return ctx.getImageData(x, y, w, h).data.join(',')
+      },
+      [x, y, w, h],
+    )
+  }
+  await fast(220)
+  const bit = () => pixels(608, 318, 64, 52)
+  const pausedBit = await bit()
+  await wait(150)
+  assert.ok((await bit()) === pausedBit, '暂停时钻头和粒子应保持静止')
+  await fast(4)
+  assert.ok((await bit()) !== pausedBit, '推进模拟后钻头应移动')
+  await page.screenshot({ path: shot('m5-drill') })
+  await fast(226)
+  const pipe = () => pixels(636, 255, 8, 160)
+  const flowing = await pipe()
+  await fast(3)
+  assert.ok((await pipe()) !== flowing, '采油时管道内应有油流')
+  await fast(147)
+  assert.equal((await state()).status, '满井停泵')
+  const stopped = await pipe()
+  await fast(1)
+  assert.ok((await pipe()) === stopped, '满井后管道应停止流动')
   await cash(190000)
   assert.equal((await state()).deposits.length, 1)
   await tool('建罐')
@@ -206,7 +234,13 @@ try {
     await tool('完成')
   }
   await setRoute('入罐')
-  await fast(211)
+  await fast(26)
+  const road = () => pixels(180, 193, 160, 46)
+  const moving = await road()
+  await fast(4)
+  assert.ok((await road()) !== moving, '马车应向油井行进')
+  await page.screenshot({ path: shot('m5-field') })
+  await fast(181)
   assert.equal((await state()).tanks[0].oil, 40000)
   await cash(130000)
   await setRoute('出罐')
@@ -231,10 +265,10 @@ try {
   await tool('撤场')
   await tool('确认撤场')
   assert.equal((await state()).result.sold, 40000)
-  await page.screenshot({ path: '.playwright/round-bill.png' })
+  await page.screenshot({ path: shot('round-bill') })
   await tool('查看油田')
   assert.equal((await state()).deposits.length, 3)
-  await page.screenshot({ path: '.playwright/round-map.png' })
+  await page.screenshot({ path: shot('round-map') })
   await tool('返回账单')
   for (let i = 0; i < 3; i++) {
     await tool('重新开始')
@@ -273,7 +307,7 @@ try {
       assert.equal((await state()).deposits.length, 3)
       await space()
       await wait(400)
-      await page.screenshot({ path: '.playwright/round-game.png' })
+      await page.screenshot({ path: shot('round-game') })
       await fast(8390 - (await page.evaluate(() => window.controls.field.step)))
     } else await fast(8395)
     await until(() => window.hud.result !== null)
@@ -286,7 +320,7 @@ try {
       assert.equal(r.remaining + r.unsold + r.sold, 3000000)
       assert.equal(r.cash, 300000 + r.revenue - Object.values(r.costs).reduce((a, b) => a + b, 0))
       assert.ok(r.sold > 2000000)
-      await page.screenshot({ path: '.playwright/round-profit.png' })
+      await page.screenshot({ path: shot('round-profit') })
     }
   }
   console.log('M2 扫描、分支、储运、调度、撤场、复盘、截止与三轮重开通过')

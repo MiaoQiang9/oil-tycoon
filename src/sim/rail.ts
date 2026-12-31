@@ -92,6 +92,7 @@ export function forecast(f: Field) {
       step: f.step,
       duration: f.duration,
       config: f.config,
+      speed: f.speed,
       order: trial,
       sell: () => {},
       deliver: (_id: number, v: Wagon) => {
@@ -103,7 +104,7 @@ export function forecast(f: Field) {
   for (const v of sim.wagons) v.mode = '履约'
   for (let i = 0; i < rules.orderTime; i++) {
     sim.step++
-    produce(sim.wells, sim.deposits, f.config.flow)
+    produce(sim.wells, sim.deposits, f.config.flow, f.buffer)
     sim.wagons.forEach((v, id) => transport(sim, v, id))
   }
   return trial.delivered

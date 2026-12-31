@@ -346,3 +346,26 @@ it('keeps auction decisions independent of unreported geology and protects prior
   expect([...data]).toEqual(before)
   expect(new CampaignSaves(store).candidate!.campaign.attempt).toBe(2)
 })
+
+it('载重科技同步扩容，新旧战役分别按建档规则恢复', () => {
+  for (const version of [1, 2] as const) {
+    const c = new Campaign(19, 'economy-test', version)
+    c.act({ kind: '购买', index: 3, level: 1 }, 0)
+    const f = play(c)
+    const p = f.deposits[0]
+    expect(f.submit(1, { kind: '建井', at: { x: p.x, depth: 0 } })).toBe('')
+    expect(f.submit(2, { kind: '铺管', well: 0, version: 1, at: { x: p.x, depth: p.depth } })).toBe(
+      '',
+    )
+    f.advance(1400)
+    expect(f.wells[0].oil).toBe(version === 2 ? 100000 : 80000)
+    const copy = clone(c).field!
+    expect(copy.buffer).toBe(f.buffer)
+    for (const id of [3, 4]) expect(copy.submit(id, { kind: '买车' })).toBe('')
+    copy.advance(1)
+    expect(copy.wells[0].reserved).toBe(version === 2 ? 100000 : 50000)
+    validateBalances(copy)
+    settle(c)
+    expect(clone(c).pending).toEqual(c.pending)
+  }
+})

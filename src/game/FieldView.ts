@@ -1,7 +1,10 @@
+import { buildingArt } from './buildings'
+import { drawWagon, drillHead } from './motion'
 import type Phaser from 'phaser'
 import type { FieldController } from '../runtime/FieldController'
-import { along, rules, type Point, type Wagon } from '../sim/field'
+import { along, rules, type Point } from '../sim/field'
 import { SURFACE } from './landscape'
+import { STEP } from '../runtime/GameClock'
 
 const ink = 0x361f1c,
   gold = 0xffcc64,
@@ -13,107 +16,74 @@ export class FieldView {
   private g: Phaser.GameObjects.Graphics
   private fog: Phaser.Textures.CanvasTexture
   private signature = ''
-  constructor(scene: Phaser.Scene) {
+  private structures: Phaser.GameObjects.Image[] = []
+  private used = 0
+  private wagonPositions: number[] = []
+  private lastStep = -1
+  private lastScans = -1
+  private lastResult = false
+  private travel: number[] = []
+  constructor(
+    private scene: Phaser.Scene,
+    rail: boolean,
+  ) {
     this.fog = scene.textures.createCanvas('geology', 1280, 720)!
     scene.add.image(0, 0, 'geology').setOrigin(0)
-    this.g = scene.add.graphics()
+    buildingArt(scene, rail)
+    this.g = scene.add.graphics().setDepth(1)
   }
 
   private line(color: number, width: number, x: number, y: number, u: number, v: number) {
     this.g.lineStyle(width, color).lineBetween(x, y, u, v)
   }
 
-  private station() {
-    const g = this.g,
-      x = rules.station * 2
-    g.fillStyle(ink).fillRect(x - 50, 165, 100, 63)
-    for (let i = -46; i < 46; i += 9) g.fillStyle(0xb85031).fillRect(x + i, 166, 8, 58)
-    g.fillStyle(ink).fillTriangle(x - 61, 173, x, 140, x + 61, 173)
-    g.fillStyle(0xe08a43).fillTriangle(x - 48, 170, x, 146, x + 48, 170)
-    g.fillStyle(0x482622).fillRect(x - 14, 185, 28, 43)
-    for (const dx of [-41, 22]) {
-      g.fillStyle(ink).fillRect(x + dx, 182, 20, 24)
-      g.fillStyle(0xffde83).fillRect(x + dx + 3, 185, 14, 17)
-      this.line(ink, 2, x + dx + 10, 185, x + dx + 10, 203)
-      this.line(ink, 2, x + dx, 193, x + dx + 20, 193)
-    }
-    this.line(cream, 4, x - 52, 173, x + 52, 173)
-    g.fillStyle(ink)
-      .fillEllipse(x, 160, 12, 14)
-      .fillTriangle(x - 5, 157, x, 148, x + 5, 157)
+  private building(name: string, x: number) {
+    const sprite = (this.structures[this.used] ??= this.scene.add
+      .image(x, 116, name)
+      .setOrigin(0.5, 0))
+    this.used++
+    if (sprite.texture.key !== name) sprite.setTexture(name)
+    if (sprite.x !== x) sprite.setX(x)
+    if (!sprite.visible) sprite.setVisible(true)
   }
 
-  private rig(x: number, color: number) {
+  private rig(x: number, color: number, time = 0) {
+    this.building('derrick', x)
     const g = this.g
-    for (const s of [-1, 1]) {
-      this.line(ink, 9, x + 27 * s, 232, x + s * 5, 134)
-      this.line(color, 4, x + 27 * s, 232, x + s * 5, 134)
-      for (let i = 0; i < 4; i++) {
-        this.line(ink, 4, x + s * (6 + i * 5), 141 + i * 21, x - s * (11 + i * 5), 162 + i * 21)
-      }
-    }
-    for (const [y, w] of [
-      [134, 15],
-      [181, 26],
-      [226, 33],
-    ]) {
-      g.fillStyle(ink).fillRect(x - w, y, w * 2, 9)
-      g.fillStyle(color).fillRect(x - w + 1, y + 1, w * 2 - 2, 3)
-    }
-    g.fillStyle(ink).fillRect(x - 2, 113, 4, 21)
-    g.fillStyle(0xd84624).fillTriangle(x + 2, 112, x + 24, 119, x + 2, 125)
-    g.fillStyle(ink).fillRect(x - 6, 213, 12, 27)
+    this.line(ink, 3, x, 111, x, 122)
+    g.fillStyle(color).fillTriangle(x + 1, 110, x + 24, 115 + Math.sin(time * 5) * 2, x + 1, 122)
+    g.fillStyle(ink).fillCircle(x, 215, 10)
+    g.lineStyle(2, color).strokeCircle(x, 215, 7)
+    const u = Math.cos(time * 5) * 6,
+      v = Math.sin(time * 5) * 6
+    this.line(color, 2, x - u, 215 - v, x + u, 215 + v)
+    this.line(color, 2, x - v, 215 + u, x + v, 215 - u)
+    g.fillStyle(cream).fillCircle(x, 215, 2)
   }
 
-  private pipe(a: Point, b: Point, flow: boolean, step: number) {
+  private pipe(a: Point, b: Point, flow: boolean, time: number, offset = 0) {
+    const x = X(a),
+      y = Y(a),
+      dx = X(b) - x,
+      dy = Y(b) - y
+    const length = Math.hypot(dx, dy)
     for (const [c, width] of [
-      [ink, 12],
-      [0xd7ac76, 8],
-      [0x543329, 5],
+      [ink, 13],
+      [0xd7ac76, 9],
+      [flow ? 0x211c2c : 0x543329, 6],
     ])
-      this.line(c, width, X(a), Y(a), X(b), Y(b))
-    if (flow) {
-      for (let i = 0; i < 9; i++) {
-        const p = along(a, b, 1 - ((step % 24) / 24 + i) / 9)
-        this.g.fillStyle(gold).fillCircle(X(p), Y(p), 2.5)
+      this.line(c, width, x, y, X(b), Y(b))
+    // Measure pulses from the wellhead so adjacent branches meet without a phase jump.
+    if (flow && length > 0) {
+      for (let d = 32 - ((time * 56 + offset) % 32); d < length + 12; d += 32) {
+        const start = Math.max(0, d - 12) / length,
+          end = Math.min(d, length) / length
+        this.line(0xdc762b, 4, x + dx * start, y + dy * start, x + dx * end, y + dy * end)
+        const head = Math.min(end, start + 5 / length)
+        this.line(cream, 3, x + dx * start, y + dy * start, x + dx * head, y + dy * head)
       }
     }
-  }
-
-  private wagon(v: Wagon, step: number, transferMs: number) {
-    const g = this.g,
-      dir = v.direction
-    const x = v.x * 2,
-      y = 233
-    const horse = x + dir * 29
-    g.fillStyle(ink, 0.28).fillEllipse(x + dir * 13, y, 78, 6)
-    this.line(ink, 2, x, y - 8, horse, y - 12)
-    const stride = v.phase === '取货' || v.phase === '送油' ? Math.sin(step * 0.65) * 4 : 0
-    for (const side of [-1, 1]) {
-      for (const leg of [-1, 1])
-        this.line(ink, 3, horse + side * 6, y - 12, horse + side * 7 + leg * stride, y)
-    }
-    g.fillStyle(0x6d331e).fillEllipse(horse, y - 14, 24, 13)
-    this.line(0x6d331e, 8, horse + dir * 7, y - 13, horse + dir * 11, y - 25)
-    g.fillStyle(0x6d331e).fillEllipse(horse + dir * 13, y - 25, 13, 9)
-    g.fillStyle(ink).fillCircle(horse + dir * 14, y - 26, 1.5)
-    this.line(ink, 3, horse - dir * 9, y - 17, horse - dir * 15, y - 10)
-    this.line(ink, 3, horse + dir * 9, y - 24, horse + dir * 8, y - 32)
-    this.line(cream, 2, horse + dir * 6, y - 19, horse + dir * 5, y - 10)
-    if (v.cargo) {
-      g.fillStyle(0x24232a).fillRoundedRect(x - 15, y - 32, 30, 22, 5)
-      for (const dx of [-10, 8]) g.fillStyle(gold).fillRect(x + dx, y - 31, 2, 17)
-    }
-    g.fillStyle(ink).fillRect(x - 19, y - 19, 38, 13)
-    g.fillStyle(0xdf8b39).fillRect(x - 17, y - 17, 34, 7)
-    for (const dx of [-12, 12]) {
-      g.fillStyle(ink).fillCircle(x + dx, y - 6, 7)
-      g.fillStyle(cream).fillCircle(x + dx, y - 6, 3)
-    }
-    if (v.timer) {
-      g.fillStyle(ink).fillRect(x - 19, y - 41, 38, 6)
-      g.fillStyle(gold).fillRect(x - 18, y - 40, 36 * (1 - v.timer / transferMs), 4)
-    }
+    return length
   }
 
   private geology(f: FieldController['field']) {
@@ -230,71 +200,62 @@ export class FieldView {
   }
 
   private tank(x: number, oil: number, color: number, size = rules.tankSize) {
-    const g = this.g
-    g.fillStyle(ink).fillRoundedRect(x - 34, 161, 68, 70, 7)
-    g.fillStyle(0xd89245).fillRect(x - 30, 166, 60, 60)
-    g.fillStyle(0x76381f).fillRect(x + 17, 166, 13, 60)
-    for (const y of [170, 212]) g.fillStyle(ink).fillRect(x - 34, y, 68, 5)
-    g.fillStyle(ink).fillEllipse(x, 162, 68, 16)
-    g.fillStyle(color).fillEllipse(x, 161, 61, 10)
-    const height = (oil / size) * 43
-    g.fillStyle(ink).fillRect(x - 12, 175, 24, 47)
-    g.fillStyle(color).fillRect(x - 9, 220 - height, 18, height)
+    this.building('reservoir', x)
+    const height = (oil / size) * 31
+    this.g.lineStyle(2, color).strokeRect(x - 11, 172, 22, 35)
+    this.g.fillStyle(color).fillRect(x - 8, 205 - height, 16, height)
+    for (let i = 1; i < 4; i++) this.line(cream, 1, x - 10, 205 - i * 8, x - 5, 205 - i * 8)
   }
-  draw(c: FieldController) {
+
+  draw(c: FieldController, fraction: number) {
     const f = c.field,
       g = this.g
-    this.geology(f)
-    g.clear()
-    this.station()
-    if (f.setup.m3) {
-      // Freight platform, depot and rail siding.
-      const x = rules.rail * 2
-      for (let i = x - 86; i < 1280; i += 10) g.fillStyle(ink).fillRect(i, 225, 5, 12)
-      g.fillStyle(0x574339)
-        .fillRect(x - 90, 225, 130, 4)
-        .fillRect(x - 90, 233, 130, 3)
-      g.fillStyle(ink).fillRect(x - 36, 168, 70, 58)
-      g.fillStyle(0x366263).fillRect(x - 32, 170, 62, 51)
-      for (let i = x - 30; i < x + 28; i += 8) g.fillStyle(0x264344).fillRect(i, 170, 2, 51)
-      g.fillStyle(ink).fillTriangle(x - 44, 171, x, 141, x + 43, 171)
-      g.fillStyle(0xf4b255).fillTriangle(x - 33, 168, x, 147, x + 33, 168)
-      g.fillStyle(ink).fillRect(x - 20, 182, 40, 42)
-      g.fillStyle(0xb77841).fillRect(x - 16, 186, 32, 34)
-      for (const dir of [-1, 1]) this.line(ink, 3, x + dir * 16, 186, x - dir * 16, 220)
-      g.fillStyle(0x8c502d).fillRect(x - 49, 205, 19, 18)
-      g.fillStyle(0xd9a258)
-        .fillRect(x - 49, 207, 19, 3)
-        .fillRect(x - 49, 219, 19, 3)
+    const time = (f.step * STEP + fraction) / 1000
+    if (
+      this.lastStep !== f.step ||
+      this.lastScans !== f.scans.length ||
+      this.lastResult !== !!f.result
+    ) {
+      this.geology(f)
+      this.lastScans = f.scans.length
+      this.lastResult = !!f.result
     }
+    g.clear()
+    this.used = 0
     f.tanks.forEach((t, i) =>
       this.tank(t.x * 2, t.oil, i === c.tank ? cream : gold, f.config.tankSize),
     )
     f.wells.forEach((w, i) => {
       const color = i === c.selected ? gold : 0xd08041
-      this.rig(w.x * 2, color)
+      const pumping = w.oil < f.buffer && w.flow > 0
+      this.rig(w.x * 2, color, pumping || (w.drill && !w.drill.pending) ? time : 0)
       g.fillStyle(ink).fillRoundedRect(w.x * 2 - 33, 90, 66, 12, 3)
-      g.fillStyle(w.oil === rules.buffer ? 0xff613a : gold).fillRect(
+      g.fillStyle(w.oil === f.buffer ? 0xff613a : gold).fillRect(
         w.x * 2 - 30,
         93,
-        (60 * w.oil) / rules.buffer,
+        (60 * w.oil) / f.buffer,
         6,
       )
-      w.path
-        .slice(1)
-        .forEach((p, k) =>
-          this.pipe(w.path[w.links[k + 1].parent], p, w.links[k + 1].flow > 0, f.step),
-        )
+      const distances = [0]
+      for (let n = 1; n < w.path.length; n++) {
+        const { parent, flow } = w.links[n]
+        distances[n] =
+          distances[parent] +
+          this.pipe(w.path[parent], w.path[n], pumping && flow > 0, time, distances[parent])
+      }
       if (w.drill) {
         const r = w.drill,
           tip = along(r.from, r.target, r.progress / r.length)
         this.line(cream, 1, X(tip), Y(tip), X(r.target), Y(r.target))
-        this.pipe(r.from, tip, false, f.step)
-        g.fillStyle(gold).fillCircle(X(tip), Y(tip), 7)
-        for (let n = 0; n < 5; n++) {
-          const t = f.step + n * 4
-          g.fillStyle(cream).fillCircle(X(tip) + Math.cos(t) * 13, Y(tip) + Math.sin(t) * 12, 2)
-        }
+        this.pipe(r.from, tip, false, time)
+        drillHead(
+          g,
+          X(tip),
+          Y(tip),
+          Math.atan2(r.target.depth - r.from.depth, r.target.x - r.from.x),
+          time,
+          !!r.pending,
+        )
       } else
         for (const [n, p] of w.path.entries()) {
           if (w.links[n].deposit >= 0) continue
@@ -308,7 +269,19 @@ export class FieldView {
           g.fillStyle(gold).fillCircle(X(p), Y(p), 6)
         }
     })
-    for (const wagon of f.wagons) this.wagon(wagon, f.step, f.config.transferMs)
+    if (this.lastStep !== f.step) {
+      const elapsed = f.step - this.lastStep
+      f.wagons.forEach((wagon, i) => {
+        const previous = this.wagonPositions[i] ?? wagon.x
+        this.travel[i] = elapsed <= 2 ? (wagon.x - previous) / elapsed : 0
+        this.wagonPositions[i] = wagon.x
+      })
+      this.lastStep = f.step
+    }
+    f.wagons.forEach((wagon, i) => {
+      const x = wagon.x - (this.travel[i] ?? 0) * (1 - fraction / STEP)
+      drawWagon(g, wagon, time, f.config.transferMs, x * 2)
+    })
     const cmd = c.preview
     if (cmd) {
       const color = f.quote(cmd).error ? 0xff5533 : 0x98ffb9
@@ -327,5 +300,6 @@ export class FieldView {
         g.lineStyle(2, color).strokeCircle(X(cmd.at), Y(cmd.at), 7)
       }
     }
+    for (let i = this.used; i < this.structures.length; i++) this.structures[i].setVisible(false)
   }
 }

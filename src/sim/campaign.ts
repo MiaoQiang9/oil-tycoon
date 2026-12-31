@@ -82,10 +82,13 @@ export class Campaign {
   pending: Bill[] = []
   journal: RecordStep[] = []
   failed = false
+  readonly economy?: 2
   constructor(
     readonly seed: number,
     readonly campaignId: string = crypto.randomUUID(),
+    economy: 1 | 2 = 2,
   ) {
+    if (economy === 2) this.economy = 2
     if (parseSeed(String(seed)) !== seed || !campaignId || typeof campaignId !== 'string')
       throw Error('战役标识无效')
   }
@@ -128,7 +131,7 @@ export class Campaign {
     }
     if (!lease) return base
     if (id) {
-      const ai = simulate(this.maps[lease.index], id, opening)
+      const ai = simulate(this.maps[lease.index], id, opening, this.economy)
       const cash = opening + ai.spot - ai.cost
       return { ...base, ai, cost: ai.cost, spot: ai.spot, profit: cash - this.balances[id], cash }
     }
@@ -170,6 +173,7 @@ export class Campaign {
       if (a.done) this.phase = '成交'
     } else if (this.phase === '成交' && cmd.kind === '开采' && a) {
       this.field = new Field({
+        ...(this.economy ? { economy: this.economy } : {}),
         m3: true,
         random: true,
         seed: this.maps[a.leases[0]!.index],
@@ -200,7 +204,7 @@ export class Campaign {
 }
 
 export function recover(state: ReturnType<Campaign['snapshot']>) {
-  const c = new Campaign(state.seed, state.campaignId)
+  const c = new Campaign(state.seed, state.campaignId, state.economy ?? 1)
   for (const e of state.journal) {
     if (e.field) {
       replay(c.field!, e.field.step, e.field.actions)

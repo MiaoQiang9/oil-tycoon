@@ -10,7 +10,10 @@
     "test": "vitest run",
     "build": "vite build",
     "preview": "vite preview",
-    "test:browser": "node tests/browser.mjs && node tests/m3-browser.mjs && node tests/m4-browser.mjs"
+    "perf": "node tests/performance.mjs",
+    "test:safari": "node tests/native-browser.mjs",
+    "test:pages": "node tests/sound-browser.mjs --pages",
+    "test:browser": "node tests/browser.mjs && node tests/m3-browser.mjs && node tests/m4-browser.mjs && node tests/sound-browser.mjs"
   },
   "dependencies": {
     "vue": "^3.5.13",
