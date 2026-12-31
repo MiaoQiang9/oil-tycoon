@@ -28,6 +28,7 @@ export class OilFieldScene extends Phaser.Scene {
     private tick: (delta: number) => void,
     private controls: FieldController,
     private clock: GameClock,
+    private ready: () => void,
   ) {
     super('oilfield')
   }
@@ -74,6 +75,7 @@ export class OilFieldScene extends Phaser.Scene {
     this.input.on('pointerupoutside', () => {
       if (this.controls.dragging) cancel()
     })
+    this.ready()
   }
 
   update(_time: number, delta: number) {

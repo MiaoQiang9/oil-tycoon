@@ -92,6 +92,7 @@ export class GameSession {
     restored?: Recovered,
     private saved?: () => void,
     private bridge?: CampaignBridge,
+    ready?: () => void,
   ) {
     this.controls = new FieldController(() => this.sync(), setup, bridge?.field ?? restored?.field)
     if (bridge?.clock) {
@@ -123,7 +124,9 @@ export class GameSession {
       audio: { noAudio: true },
       fps: { smoothStep: false },
       scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-      scene: new OilFieldScene(this.tick, this.controls, this.clock),
+      scene: new OilFieldScene(this.tick, this.controls, this.clock, () => {
+        if (!this.disposed) ready?.()
+      }),
     })
     this.resize = new ResizeObserver(() => this.game.scale.refresh())
     this.resize.observe(host)

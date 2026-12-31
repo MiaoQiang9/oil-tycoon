@@ -28,6 +28,7 @@ try {
     await canvas.waitFor()
     await page.waitForFunction(() => document.querySelector('.time').textContent.trim() !== '00:00')
     assert.match(await page.locator('.balance').innerText(), /\$3,000/)
+    await page.locator('nav').waitFor()
     assert.equal(await page.locator('nav button:disabled').count(), 0)
     await page.screenshot({ path: shot('field') })
     console.log('首屏通过', url)

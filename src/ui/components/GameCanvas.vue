@@ -39,6 +39,7 @@ const review = ref(false)
 const host = ref<HTMLElement>()
 const hud = useHud()
 const run = ref(0)
+const fieldReady = ref(false)
 const time = computed(() => formatTime(Math.ceil(hud.left / 20) * 1000))
 let session: GameSession | undefined
 const saves = props.setup ? undefined : browserSaves()
@@ -67,6 +68,7 @@ let current: Setup = props.setup ??
 function launch(setup: Setup, restore?: Recovered) {
   session?.destroy()
   run.value++
+  fieldReady.value = false
   current = setup
   start.value = replacing.value = review.value = false
   seedText.value = message.value = ''
@@ -78,6 +80,9 @@ function launch(setup: Setup, restore?: Recovered) {
     restore,
     saved,
     props.bridge,
+    () => {
+      fieldReady.value = true
+    },
   )
   saved()
 }
@@ -341,7 +346,8 @@ const tools = [
         <b>马车 {{ hud.vehicles }} 辆 · 已售 {{ barrels(hud.sold) }} 桶</b>
         <div>{{ hud.fleet.map((v) => v.reason || v.phase).join(' · ') }}</div>
       </aside>
-      <nav v-if="!hud.result" :inert="!!hud.panel" aria-label="油田工具">
+      <div v-if="!fieldReady" role="status">正在加载油田…</div>
+      <nav v-else-if="!hud.result" :inert="!!hud.panel" aria-label="油田工具">
         <button
           v-for="[name, d] in tools"
           :key="name"
