@@ -1,8 +1,10 @@
+import type { RoadArt } from './RoadArt'
 import type Phaser from 'phaser'
 import { SURFACE } from './landscape'
 
 export function surveyor(
   g: Phaser.GameObjects.Graphics,
+  road: RoadArt,
   center: number,
   radius: number,
   progress: number,
@@ -10,11 +12,12 @@ export function surveyor(
 ) {
   const preview = progress < 0
   const phase = Math.max(0, progress) * Math.PI * 2
-  const x = center + Math.sin(phase) * radius * 0.72
+  const reach = Math.min(radius * 0.72, radius - 34)
+  const body = center + Math.sin(phase) * reach
   const y = SURFACE
   const dir = Math.cos(phase) >= 0 ? 1 : -1
-  const stride = Math.sin(phase * 9) * 6
-  const h = y - Math.abs(stride) * 0.35
+  // Cast the radar from the coil, keeping the original survey footprint.
+  const x = body + dir * 22
   const ink = 0x301d1b
   const line = (c: number, w: number, a: number, b: number, u: number, v: number) =>
     g.lineStyle(w, c).lineBetween(a, b, u, v)
@@ -45,26 +48,17 @@ export function surveyor(
       g.fillStyle(color, 0.025).fillTriangle(x, y, sweep, y + 360, end, y + 360)
     }
     g.lineStyle(2, color, 0.85).lineBetween(x, y, sweep, y + 360)
-    g.fillStyle(ink).fillRoundedRect(center - 36, y - 71, 72, 10, 4)
-    g.fillStyle(color).fillRect(center - 33, y - 68, 66 * progress, 4)
+    g.fillStyle(ink).fillRoundedRect(center - 36, y - 83, 72, 10, 4)
+    g.fillStyle(color).fillRect(center - 33, y - 80, 66 * progress, 4)
   }
-  g.fillStyle(ink, 0.3).fillEllipse(x, y, 35, 5)
-  for (const side of [-1, 1]) {
-    const foot = x + side * (stride + 2)
-    line(ink, 6, x, h - 16, foot, y - 3)
-    line(ink, 4, foot - 2, y - 2, foot + dir * 6, y - 2)
-  }
-  g.fillStyle(ink).fillRoundedRect(x - 10, h - 32, 20, 19, 4)
-  g.fillStyle(0x468e89).fillRect(x - 7, h - 30, 14, 14)
-  g.fillStyle(0xffab56).fillRect(x - 6, h - 35, 13, 6)
-  g.fillStyle(ink).fillCircle(x, h - 39, 10)
-  g.fillStyle(0xffca84).fillCircle(x + dir * 2, h - 39, 7)
-  g.fillStyle(ink).fillCircle(x + dir * 6, h - 40, 1.6)
-  g.fillStyle(0xd98b39).fillRoundedRect(x - 10, h - 54, 20, 11, 3)
-  line(ink, 5, x - 15, h - 45, x + 15, h - 45)
-  line(0xffcd65, 3, x - 15, h - 47, x + 15, h - 47)
-  line(ink, 4, x + dir * 10, h - 26, x + dir * 22, y - 4)
-  line(0xf7bd70, 5, x, h - 26, x + dir * 13, h - 21)
-  g.fillStyle(ink).fillEllipse(x + dir * 22, y - 4, 18, 7)
-  g.fillStyle(color).fillEllipse(x + dir * 22, y - 5, 14, 3)
+  // Accumulate distance through both turns instead of playing the walk backwards.
+  const distance = Math.abs(body - center)
+  const walked =
+    progress < 0.25 ? distance : progress < 0.75 ? 2 * reach + center - body : 4 * reach - distance
+  const frame = preview ? 1 : Math.floor(walked / 10) % 4
+  g.fillStyle(ink, 0.35).fillEllipse(body, y - 1, 42, 6)
+  road.place('scout', frame, body + dir * 2, y - 1, 66, 65, dir)
+  const pulse = (1 + Math.sin(phase * 8)) / 2
+  road.details.fillStyle(color, 0.22 + pulse * 0.22).fillEllipse(x, y - 5, 19, 7)
+  road.details.fillStyle(color).fillEllipse(x, y - 5, 9, 2)
 }

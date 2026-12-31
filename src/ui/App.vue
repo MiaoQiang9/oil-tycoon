@@ -1,10 +1,21 @@
 <script setup lang="ts">
-import { defineAsyncComponent, computed, shallowRef, triggerRef, ref, watchEffect } from 'vue'
+import {
+  nextTick,
+  defineAsyncComponent,
+  computed,
+  shallowRef,
+  triggerRef,
+  ref,
+  watchEffect,
+} from 'vue'
 import { provideSound } from '../runtime/sound'
+import TitleScreen from './components/TitleScreen.vue'
+import TownStreet from './components/TownStreet.vue'
 import SoundControls from './components/SoundControls.vue'
 import { Campaign } from '../sim/campaign'
-import { ceiling, names, threshold, LotAuction } from '../sim/auction'
-import { tech, preview } from '../sim/upgrades'
+import AuctionHall from './components/AuctionHall.vue'
+import { names, threshold, LotAuction } from '../sim/auction'
+import Workshop from './components/Workshop.vue'
 import { barrels, money } from '../sim/model'
 import { parseSeed } from '../sim/geology'
 import { browserSaves } from '../runtime/Saves'
@@ -14,7 +25,8 @@ import { formatTime, STEP } from '../runtime/GameClock'
 
 const GameCanvas = defineAsyncComponent(() => import('./components/GameCanvas.vue'))
 const saves = new CampaignSaves()
-const mode = ref<'独立局' | '入口' | '战役'>(saves.candidate || saves.locked ? '入口' : '独立局')
+const mode = ref<'首页' | '独立局' | '入口' | '战役'>('首页')
+const resumeSingle = ref(false)
 const single = shallowRef(browserSaves().candidate)
 const c = shallowRef(saves.candidate?.campaign)
 const bridge = shallowRef<CampaignBridge>()
@@ -34,15 +46,45 @@ const page = ref(''),
   confirm = ref(''),
   error = ref('')
 const a = computed(() => c.value?.auction)
+const inTown = computed(() => mode.value === '战役' && c.value?.phase === '小镇')
+const street = ref<InstanceType<typeof TownStreet>>()
+const exitDoor = ref<HTMLButtonElement>()
+function backToStreet() {
+  const place = page.value
+  page.value = confirm.value = ''
+  nextTick(() => street.value?.focusPlace(place))
+}
+watchEffect((cleanup) => {
+  if (!inTown.value || !page.value) return
+  nextTick(() => exitDoor.value?.focus({ preventScroll: true }))
+  function escape(e: KeyboardEvent) {
+    if (e.key === 'Escape') backToStreet()
+  }
+  window.addEventListener('keydown', escape)
+  cleanup(() => window.removeEventListener('keydown', escape))
+})
 const cash = computed(() => c.value?.balances[0] ?? 0)
-const shop = computed(() => tech.map((_, i) => preview(i, c.value!.levels, cash.value)))
 const bills = computed(() =>
   c.value?.pending.length ? [...c.value.history, c.value.pending] : (c.value?.history ?? []),
 )
 function menu() {
+  resumeSingle.value = false
   mode.value = '入口'
   single.value = browserSaves().candidate
   page.value = confirm.value = error.value = ''
+}
+function openSingle() {
+  resumeSingle.value = !!single.value
+  mode.value = '独立局'
+}
+function home() {
+  menu()
+  mode.value = '首页'
+}
+function play() {
+  if (!c.value || saves.locked || saves.fromBackup) return town()
+  enter(false)
+  if (error.value) mode.value = '入口'
 }
 function town() {
   menu()
@@ -113,11 +155,28 @@ function act(cmd: Parameters<Campaign['act']>[0]) {
     error.value = (e as Error).message
   }
 }
-const board = computed(() => (a.value instanceof LotAuction ? a.value : undefined))
+const atAuction = computed(
+  () =>
+    mode.value === '战役' &&
+    (page.value === '拍卖行' ||
+      ((c.value?.phase === '竞拍' || c.value?.phase === '成交') &&
+        c.value.auction instanceof LotAuction)),
+)
+const sale = computed(() => {
+  const auction = c.value?.auction
+  if (!(auction instanceof LotAuction)) return undefined
+  return { ...auction, offers: auction.claims.map((_, i) => auction.priceFor(i)) }
+})
 watchEffect((cleanup) => {
   const campaign = c.value
-  const game = board.value
-  if (mode.value !== '战役' || campaign?.phase !== '竞拍' || !game || !game.turn) return
+  const game = campaign?.auction
+  if (
+    mode.value !== '战役' ||
+    campaign?.phase !== '竞拍' ||
+    !(game instanceof LotAuction) ||
+    !game.turn
+  )
+    return
   const revision = campaign.revision
   const timer = window.setTimeout(() => {
     if (mode.value === '战役' && c.value === campaign && campaign.revision === revision)
@@ -127,7 +186,21 @@ watchEffect((cleanup) => {
 })
 </script>
 <template>
-  <GameCanvas v-if="mode === '独立局'" @menu="menu" @town="town" />
+  <TitleScreen
+    v-if="mode === '首页'"
+    :campaign="c ? '第 ' + c.round + ' 轮 · ' + c.phase : ''"
+    :single="!!single"
+    @play="play"
+    @single="openSingle"
+    @menu="menu"
+  />
+  <GameCanvas
+    v-else-if="mode === '独立局'"
+    :resume="resumeSingle"
+    @home="home"
+    @menu="menu"
+    @town="town"
+  />
   <GameCanvas
     v-else-if="mode === '战役' && bridge && c && a"
     :bridge="bridge"
@@ -135,13 +208,61 @@ watchEffect((cleanup) => {
     :notice-text="notice"
     :label="'第' + c.round + '轮 ' + a.leases[0]!.name + ' 租' + money(a.leases[0]!.rent)"
     @menu="menu"
+    @home="home"
   />
-  <section v-else class="town">
-    <div class="ridge"></div>
-    <div class="book">
+  <section
+    v-else
+    class="town"
+    :class="{ 'in-town': inTown || atAuction, visiting: inTown && page === '公告栏' }"
+  >
+    <div v-if="!inTown && !atAuction" class="ridge"></div>
+    <TownStreet
+      ref="street"
+      v-if="inTown && c && !page"
+      :round="c.round"
+      :cash="cash"
+      :rank="c.ranking.find((r) => r.id === 0)!.rank"
+      :notice="notice"
+      :warning="error || warning"
+      @visit="page = $event"
+      @home="home"
+      @save="save"
+      @menu="menu"
+    />
+    <Workshop
+      v-else-if="inTown && c && page === '科技工坊'"
+      :cash="cash"
+      :levels="c.levels"
+      :round="c.round"
+      :modern="!!c.economy"
+      :notice="notice"
+      :warning="error || warning"
+      @save="save"
+      @back="backToStreet"
+      @buy="(index, level) => act({ kind: '购买', index, level })"
+    />
+    <AuctionHall
+      v-else-if="atAuction && c"
+      :seed="c.seed"
+      :round="c.round"
+      :attempt="c.attempt"
+      :cash="cash"
+      :sale="sale"
+      :notice="notice"
+      :warning="error || warning"
+      @save="save"
+      @back="backToStreet"
+      @home="home"
+      @menu="menu"
+      @join="act({ kind: '自由选地' })"
+      @choose="(index) => act({ kind: '选地', id: 0, index })"
+      @drill="act({ kind: '开采' })"
+    />
+    <div v-else class="book">
       <div class="line">
         <strong>◆　旷野油商　/　赤岩镇</strong>
         <SoundControls />
+        <button @click="home">返回首页</button>
         <template v-if="mode === '战役'">
           <button @click="save">{{ notice }}</button>
           <button @click="menu">模式选择</button>
@@ -205,129 +326,21 @@ watchEffect((cleanup) => {
             {{ c.ranking.find((r) => !r.id)?.rank }} 名　上轮利润
             {{ money(c.history.at(-1)?.[0].profit ?? 0) }}
           </p>
-          <p v-if="!page">
-            先去科技工坊升级工具，再到拍卖行竞拍油田。确认参拍后，本轮将无法再升级。
-          </p>
-          <div class="street" v-if="!page">
-            <button
-              v-for="(title, i) in ['拍卖行', '科技工坊', '公告栏']"
-              :key="title"
-              @click="page = title"
-            >
-              <svg viewBox="0 0 120 88" aria-hidden="true">
-                <path
-                  v-if="i === 0"
-                  d="M6 32L60 6L114 32Z M9 37H111 M19 40V76M44 40V76M76 40V76M101 40V76M8 80H112"
-                />
-                <path
-                  v-if="i === 1"
-                  d="M9 81V43L42 25V43L75 25V43H86V8H101V43H111V81Z M23 55H37V67H23Z M51 55H65V67H51Z M83 81V55H99V81"
-                />
-                <path
-                  v-if="i === 2"
-                  d="M13 20H107V66H13Z M5 15L60 4L115 15 M24 66V84M96 66V84M28 33H65M28 43H88M28 53H76"
-                /></svg
-              >{{ title }}
-            </button>
-          </div>
-          <button v-if="page" @click="page = confirm = ''">回到小镇</button>
-          <template v-if="page === '拍卖行'">
-            <p>
-              四块地任选，每家限租一块。空地 $500，抢地加 $100。被抢后可立即回抢或换地。保留 $2,000
-              开采资金，最高可报
-              {{ money(ceiling(cash)) }}。预算不足自动租用 $100 保底地。参拍后本轮不能再购买科技。
-            </p>
-            <button class="gold" @click="act({ kind: '自由选地' })">确认参拍</button>
-          </template>
-          <div v-if="page === '科技工坊'" class="grid">
-            <div v-for="(p, i) in shop" :key="i" class="card">
-              <b>{{ p.name }} · Lv.{{ p.level }}</b>
-              <p>{{ p.current }} {{ p.next ? '→ ' + p.next : '' }}</p>
-              <small v-if="i === 3 && c.economy">井口同步扩容，可暂存两车原油</small>
-              <small v-if="i === 7">需钻速一级 · 岩内 $12/米，速度 ¼</small>
-              <p v-if="p.cost">{{ money(p.cost) }} · 购后 {{ money(p.after) }}</p>
-              <button
-                :disabled="!!p.reason"
-                @click="
-                  confirm === p.name
-                    ? act({ kind: '购买', index: i, level: p.level + 1 })
-                    : (confirm = p.name)
-                "
-              >
-                {{ p.reason || (confirm === p.name ? '确认购买' : '升级') }}
-              </button>
-              <button v-if="confirm === p.name" @click="confirm = ''">取消</button>
-            </div>
-          </div>
+          <button v-if="page" ref="exitDoor" @click="backToStreet">回到小镇</button>
         </template>
         <template v-if="a && (c.phase === '竞拍' || c.phase === '成交')">
-          <template v-if="board">
-            <div class="bid-status" :class="{ ready: !board.done && !board.turn }">
-              <strong aria-live="polite">{{
-                board.done
-                  ? '成交 · 租约已确定'
-                  : board.turn
-                    ? names[board.turn] + ' 正在选地…'
-                    : '轮到你了，请点击地块选地'
-              }}</strong>
-              <span>现金 {{ money(board.balances[0]) }}</span>
-              <span v-if="!board.done">最高可报 {{ money(ceiling(cash)) }}</span>
-            </div>
-            <div class="last-pick">{{ board.trace.at(-1) ?? '本轮尚无人出价' }}</div>
-            <div class="lots">
-              <button
-                v-for="(claim, i) in board.claims"
-                :key="i"
-                class="lot"
-                :data-owner="claim.owner"
-                :disabled="board.done || board.turn !== 0 || board.priceFor(i) > ceiling(cash)"
-                @click="act({ kind: '选地', id: 0, index: i })"
-              >
-                <span class="lot-heading"
-                  >油田 {{ board.reports[i].name }}
-                  <small>{{ '★'.repeat(board.reports[i].stars) }}</small></span
-                >
-                <span class="lot-info"
-                  >{{ ['低', '中', '高'][board.reports[i].difficulty] }}难度 ·
-                  {{ board.reports[i].low }}～{{ board.reports[i].high }} 桶</span
-                >
-                <span class="holder">{{
-                  claim.owner < 0
-                    ? '无人选择'
-                    : claim.owner === 0
-                      ? '你 · 旷野油商'
-                      : names[claim.owner]
-                }}</span>
-                <span class="rent">{{ money(claim.price || board.reports[i].start) }}</span>
-                <span v-if="board.done" class="offer">{{
-                  claim.owner < 0 ? '未出租' : '已成交'
-                }}</span>
-                <span v-else-if="!board.turn" class="offer">{{
-                  board.priceFor(i) > ceiling(cash)
-                    ? '超过预算'
-                    : (claim.owner < 0 ? '选地 ' : '抢地 ') + money(board.priceFor(i))
-                }}</span>
-                <span v-else class="offer">{{
-                  claim.owner === 0 ? '你已选中' : claim.owner < 0 ? '起拍价' : '当前出价'
-                }}</span>
-              </button>
-            </div>
-            <p v-if="!board.done">空地 $500 · 抢地加 $100 · 每家选定一块后统一扣租</p>
-          </template>
-          <template v-else-if="!a.done">
+          <template v-if="!a.done">
             <p>这场旧版拍卖尚未结束。重新选地将清除本轮报价，保留升级和参拍前资金。</p>
             <button class="gold" @click="act({ kind: '自由选地' })">重新选地</button>
           </template>
           <template v-if="a.done">
             <template v-for="(l, i) in a.leases" :key="i">
-              <p v-if="!board || !l || l.index >= 4">
-                {{ names[i] }}　{{ l ? l.name + ' · 地租 ' + money(l.rent) : '停业' }}
-              </p>
+              <p>{{ names[i] }}　{{ l ? l.name + ' · 地租 ' + money(l.rent) : '停业' }}</p>
             </template>
             <button class="gold" @click="act({ kind: '开采' })">开始开采 · 07:00</button>
           </template>
           <div class="trace" v-if="a.trace.length > 1">
-            <div v-for="(line, i) in a.trace.slice(0, board ? -1 : undefined).reverse()" :key="i">
+            <div v-for="(line, i) in [...a.trace].reverse()" :key="i">
               {{ line }}
             </div>
           </div>

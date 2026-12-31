@@ -109,6 +109,7 @@ try {
     started.capabilities.platformName,
   )
   await post('/url', { url: server.resolvedUrls.local[0] })
+  await click('独立局与教学')
   await click('开始教学')
   await click('暂停')
   assert.ok(
@@ -134,7 +135,7 @@ try {
   await click('声音设置')
   await click('全部静音')
   await post('/refresh')
-  await click('继续游戏')
+  await click('继续独立局')
   await click('声音设置')
   await click('取消静音')
   await click('进入小镇')

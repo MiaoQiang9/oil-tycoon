@@ -32,8 +32,8 @@ try {
   const empty = await sample()
   console.log('empty', empty)
   assert.equal(empty.images, 0, 'idle field must retain the canvas')
-  await page.getByRole('button', {name:'探测'}).click()
-  await page.mouse.click(640,240)
+  await page.getByRole('button', { name: '探测' }).click()
+  await page.mouse.click(640, 240)
   assert.ok((await sample()).images > 0, 'surveyor must animate without wells')
   await page.waitForFunction(() => window.controls.field.surveys[0]?.found === 1)
   await page.waitForTimeout(100)
@@ -112,7 +112,7 @@ try {
     const url = prod.resolvedUrls.local[0]
     const setup = await browser.newPage()
     await setup.goto(url)
-    await setup.getByRole('dialog').getByRole('button', {name:'进入小镇'}).click()
+    await setup.getByRole('button', { name: '开始游戏' }).click()
     await setup.getByRole('button', { name: '模式选择' }).waitFor()
     const town = await browser.newPage({ storageState: await setup.context().storageState() })
     const scripts = []

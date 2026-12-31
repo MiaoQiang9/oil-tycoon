@@ -119,6 +119,7 @@ export class GameSession {
       banner: false,
       // The terrain covers the entire canvas. Keep it when no scene render is needed.
       render: { clearBeforeRender: false },
+      loader: { imageLoadType: 'HTMLImageElement' },
       audio: { noAudio: true },
       fps: { smoothStep: false },
       scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },

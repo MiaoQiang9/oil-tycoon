@@ -1,3 +1,4 @@
+import { RoadArt } from './RoadArt'
 import { surveyor } from './survey'
 import { contour } from '../sim/reservoir'
 import { surveySteps } from '../sim/field'
@@ -17,6 +18,7 @@ const X = (p: Point) => p.x * 2,
 
 export class FieldView {
   private g: Phaser.GameObjects.Graphics
+  private road: RoadArt
   private fog: Phaser.Textures.CanvasTexture
   private signature = ''
   private structures: Phaser.GameObjects.Image[] = []
@@ -34,6 +36,7 @@ export class FieldView {
     this.fog = scene.textures.createCanvas('geology', 1280, 720)!
     scene.add.image(0, 0, 'geology').setOrigin(0)
     buildingArt(scene, rail)
+    this.road = new RoadArt(scene)
     this.g = scene.add.graphics().setDepth(1)
   }
 
@@ -109,15 +112,24 @@ export class FieldView {
     // The same union of circular windows clips both the shading and oil silhouettes.
     ctx.save()
     ctx.beginPath()
-    ctx.rect(0, SURFACE, 1280, 360)
+    ctx.rect(0, SURFACE, 1280, 480)
     ctx.clip()
     if (!f.result) {
-      ctx.fillStyle = 'rgba(30,19,36,.34)'
-      ctx.fillRect(0, SURFACE, 1280, 360)
+      const shade = ctx.createLinearGradient(0, SURFACE + 300, 0, SURFACE + 440)
+      shade.addColorStop(0, 'rgba(30,19,36,.34)')
+      shade.addColorStop(1, 'rgba(30,19,36,0)')
+      ctx.fillStyle = shade
+      ctx.fillRect(0, SURFACE, 1280, 480)
+      const fade = ctx.createLinearGradient(0, SURFACE + 332, 0, SURFACE + 360)
+      fade.addColorStop(0, '#000')
+      fade.addColorStop(1, 'transparent')
       for (const job of f.surveys) {
         if (job.found === undefined) continue
         const left = 2 * (job.x - f.config.radius)
-        ctx.clearRect(left, SURFACE, f.config.radius * 4, 360)
+        ctx.globalCompositeOperation = 'destination-out'
+        ctx.fillStyle = fade
+        ctx.fillRect(left, SURFACE, f.config.radius * 4, 360)
+        ctx.globalCompositeOperation = 'source-over'
         ctx.fillStyle = job.found ? '#91f3d1' : '#ffcf87'
         ctx.fillRect(left, SURFACE, f.config.radius * 4, 3)
       }
@@ -209,8 +221,16 @@ export class FieldView {
       ctx.strokeStyle = '#edaf65'
       ctx.stroke()
       ctx.clip()
-      ctx.fillStyle = '#0a0b10'
+      const oil = ctx.createLinearGradient(0, level, 0, bottom)
+      oil.addColorStop(0, '#414054')
+      oil.addColorStop(0.16, '#14121c')
+      oil.addColorStop(1, '#040409')
+      ctx.fillStyle = oil
       ctx.fillRect(x - 2 * d.rx, level, 4 * d.rx, bottom - level)
+      // Stroke only inside the pocket so the dark ledge never hides nearby pipes.
+      ctx.strokeStyle = '#27141a80'
+      ctx.lineWidth = 10
+      ctx.stroke()
       if (pool.oil) {
         ctx.fillStyle = '#fff6ce'
         ctx.fillRect(x - 2 * d.rx, level - 1, 4 * d.rx, 2)
@@ -226,6 +246,7 @@ export class FieldView {
   private tank(x: number, oil: number, color: number, size = rules.tankSize) {
     this.building('reservoir', x)
     const height = (oil / size) * 31
+    this.g.fillStyle(ink, 0.92).fillRect(x - 11, 172, 22, 35)
     this.g.lineStyle(2, color).strokeRect(x - 11, 172, 22, 35)
     this.g.fillStyle(color).fillRect(x - 8, 205 - height, 16, height)
     for (let i = 1; i < 4; i++) this.line(cream, 1, x - 10, 205 - i * 8, x - 5, 205 - i * 8)
@@ -246,6 +267,7 @@ export class FieldView {
       this.lastResult = !!f.result
     }
     g.clear()
+    this.road.details.clear()
     this.used = 0
     f.tanks.forEach((t, i) =>
       this.tank(t.x * 2, t.oil, i === c.tank ? cream : gold, f.config.tankSize),
@@ -305,12 +327,13 @@ export class FieldView {
     }
     f.wagons.forEach((wagon, i) => {
       const x = wagon.x - (this.travel[i] ?? 0) * (1 - fraction / STEP)
-      drawWagon(g, wagon, time, f.config.transferMs, x * 2)
+      drawWagon(g, this.road, wagon, time, f.config.transferMs, x * 2)
     })
     const job = f.surveying
     if (job && !f.result)
       surveyor(
         g,
+        this.road,
         job.x * 2,
         f.config.radius * 2,
         (f.step - job.start + fraction / STEP) / surveySteps,
@@ -318,7 +341,7 @@ export class FieldView {
     const cmd = c.preview
     if (cmd) {
       const color = f.quote(cmd).error ? 0xff5533 : 0x98ffb9
-      if (cmd.kind === '探测') surveyor(g, X(cmd.at), f.config.radius * 2, -1, color)
+      if (cmd.kind === '探测') surveyor(g, this.road, X(cmd.at), f.config.radius * 2, -1, color)
       else if (cmd.kind === '建罐') this.tank(X(cmd.at), 0, color)
       else if (cmd.kind === '建井') {
         this.rig(X(cmd.at), color)
@@ -330,6 +353,7 @@ export class FieldView {
         g.lineStyle(2, color).strokeCircle(X(cmd.at), Y(cmd.at), 7)
       }
     }
+    this.road.finish()
     for (let i = this.used; i < this.structures.length; i++) this.structures[i].setVisible(false)
   }
 }

@@ -1,3 +1,7 @@
+import valley from '../valley.webp'
+import structures from '../structures.webp'
+import wagon from '../wagon.webp'
+import scout from '../scout.webp'
 import type { GameClock } from '../../runtime/GameClock'
 import Phaser from 'phaser'
 import { drawLandscape, SURFACE } from '../landscape'
@@ -26,6 +30,13 @@ export class OilFieldScene extends Phaser.Scene {
     private clock: GameClock,
   ) {
     super('oilfield')
+  }
+
+  preload() {
+    this.load.image('valley', valley)
+    this.load.image('structures', structures)
+    this.load.image('wagon', wagon)
+    this.load.image('scout', scout)
   }
 
   create() {

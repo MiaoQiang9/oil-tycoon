@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import SoundControls from './SoundControls.vue'
+import CashBalance from './CashBalance.vue'
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { money, barrels, rules, economy } from '../../sim/field'
 import { routes } from '../../sim/transport'
@@ -14,13 +15,18 @@ import { formatTime } from '../../runtime/GameClock'
 
 import type { CampaignBridge } from '../../runtime/GameSession'
 const props = defineProps<{
+  resume?: boolean
   setup?: Setup
   bridge?: CampaignBridge
   label?: string
   noticeText?: string
 }>()
-const emit = defineEmits<{ menu: []; town: [] }>()
+const emit = defineEmits<{ menu: []; town: []; home: [] }>()
 const config = props.setup?.config ?? rules
+function home() {
+  session?.checkpoint()
+  emit('home')
+}
 function town() {
   session?.checkpoint()
   emit('town')
@@ -32,6 +38,7 @@ function menu() {
 const review = ref(false)
 const host = ref<HTMLElement>()
 const hud = useHud()
+const run = ref(0)
 const time = computed(() => formatTime(Math.ceil(hud.left / 20) * 1000))
 let session: GameSession | undefined
 const saves = props.setup ? undefined : browserSaves()
@@ -59,6 +66,7 @@ let current: Setup = props.setup ??
   }
 function launch(setup: Setup, restore?: Recovered) {
   session?.destroy()
+  run.value++
   current = setup
   start.value = replacing.value = review.value = false
   seedText.value = message.value = ''
@@ -114,7 +122,8 @@ async function copySeed() {
   }
 }
 onMounted(() => {
-  if (!start.value) restart()
+  if (props.resume && candidate && !saves?.backup) launch(current, candidate)
+  else if (!start.value) restart()
 })
 const tips = computed(() => [
   hud.survey ? '黑色是原油，浅蓝色是抽油后留下的空腔。' : '选择「探测」，点击地图正中央的地表。',
@@ -191,6 +200,7 @@ const tools = [
     <section v-if="start" class="shade launch">
       <article role="dialog" aria-label="本地存档">
         <h2>旷野油商 <small>本地存档</small></h2>
+        <button @click="home">返回首页</button>　
         <button class="town-entry" @click="town">进入小镇</button>　竞拍油田 · 升级工具
         <p v-if="saves?.warning">{{ saves.warning }}</p>
         <template v-if="candidate">
@@ -230,7 +240,7 @@ const tools = [
     </section>
     <template v-else>
       <header :inert="!!hud.panel || !!hud.result">
-        <div class="brand">
+        <button class="brand" aria-label="返回首页" title="返回首页" @click="home">
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <path
               fill="currentColor"
@@ -238,8 +248,8 @@ const tools = [
             />
           </svg>
           旷野油商
-        </div>
-        <div class="balance"><span>$</span> {{ money(hud.cash) }}</div>
+        </button>
+        <CashBalance :key="run" :cash="hud.cash" :revenue="hud.revenue" />
         <div class="location">
           <button v-if="!bridge" @click="openMap">
             {{ hud.random ? '#' + hud.seed : '教学油田' }} ▾
@@ -450,6 +460,7 @@ const tools = [
               </p>
               <p>想竞拍油田、升级工具？进入小镇开始五轮战役。独立局单独保存。</p>
               <footer>
+                <button @click="home">返回首页</button>
                 <button class="town-entry" @click="town">进入小镇</button
                 ><button @click="session?.completeGuide()">跳过教学</button
                 ><button @click="session?.close()">开始教学</button>
@@ -470,7 +481,10 @@ const tools = [
               <p>买车后自动售油，卸完才收款。先买一辆，井口经常满仓时再增购。</p>
               <p>首单后查看铁路货站。接单后在调度里指定履约车，缺交会扣款。</p>
               <p>空格暂停，Esc 取消。<span v-if="!bridge">点击顶栏油田名换图或指定种子。</span></p>
-              <footer><button @click="session?.close()">返回油田</button></footer>
+              <footer>
+                <button @click="home">返回首页</button
+                ><button @click="session?.close()">返回油田</button>
+              </footer>
             </template>
           </template>
           <template v-else-if="hud.panel === '首单'">
@@ -626,6 +640,7 @@ const tools = [
               </div>
             </div>
             <footer>
+              <button v-if="saves" @click="home">返回首页</button>
               <button v-if="!bridge" @click="randomMap">换图新局</button>
               <button @click="review = true">查看油田</button
               ><button v-if="!bridge" @click="restart">重新开始</button>

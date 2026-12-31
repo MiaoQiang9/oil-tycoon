@@ -6,6 +6,22 @@
     radial-gradient(circle at 80% 16%, #ffe9a2 0 5vw, transparent 5.15vw),
     linear-gradient(#5598a4, #f0c477 28vh, #c67640 45vh, #71372a 65vh, #291a19);
   position: relative;
+  &.in-town {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    background: #211619;
+  }
+  &.visiting {
+    padding: 3vh 4vw;
+    background:
+      linear-gradient(#21131490, #211314ad),
+      url('./red-rock.webp') center / cover fixed;
+    .book {
+      width: 100%;
+      margin: 0 auto;
+    }
+  }
   .ridge {
     position: absolute;
     inset: 12vh 0 0;
@@ -92,30 +108,6 @@
     border-top: 1px solid #a3774c;
     margin: 24px 0;
   }
-  .street,
-  .grid {
-    display: grid;
-    gap: 14px;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
-    margin: 24px 0;
-  }
-  .street button {
-    padding: 25px;
-    font-size: 21px;
-    background: linear-gradient(#98532e, #622e23);
-    border: 4px double #f6c681;
-  }
-  .street button:nth-child(2) {
-    background: linear-gradient(#397171, #204547);
-  }
-  .street svg {
-    display: block;
-    width: 125px;
-    height: 100px;
-    margin: 0 auto 18px;
-    stroke: #ffdb90;
-    stroke-width: 4;
-  }
   .card,
   .row {
     padding: 16px;
@@ -128,106 +120,6 @@
   }
   .card button {
     margin: 6px 4px 0 0;
-  }
-  .bid-status {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    flex-wrap: wrap;
-    padding: 14px 18px;
-    background: #241613;
-    border-radius: 8px;
-    color: #efcea0;
-    strong {
-      font-size: 19px;
-      letter-spacing: 1px;
-    }
-    &.ready strong {
-      color: #91efd3;
-    }
-  }
-  .last-pick {
-    color: #f2c58f;
-    margin-top: 10px;
-  }
-  .lots {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
-    margin: 18px 0;
-    @media (max-width: 920px) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  button.lot {
-    --accent: #e2b678;
-    &[data-owner='0'] {
-      --accent: #8be7ce;
-      background: linear-gradient(#275753, #183735);
-    }
-    &[data-owner='1'] {
-      --accent: #adcbff;
-    }
-    &[data-owner='2'] {
-      --accent: #ff9471;
-    }
-    &[data-owner='3'] {
-      --accent: #d7aff5;
-    }
-    display: grid;
-    justify-items: stretch;
-    text-align: center;
-    padding: 16px 12px 12px;
-    gap: 6px;
-    border: 1px solid var(--accent);
-    border-top: 5px solid var(--accent);
-    background: linear-gradient(#573325, #291b19);
-    color: #fff2d9;
-    text-shadow: none;
-    transition:
-      transform 0.15s,
-      box-shadow 0.15s;
-    &:disabled {
-      opacity: 1;
-      cursor: default;
-    }
-    &:enabled:hover {
-      transform: translateY(-4px);
-      box-shadow: 0 5px 18px #160a09;
-    }
-    .lot-heading {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    small {
-      color: #ffc55e;
-    }
-    .lot-info {
-      font-size: 14px;
-      font-weight: normal;
-      color: #f0d2af;
-      text-align: left;
-    }
-    .holder {
-      color: var(--accent);
-      margin-top: 12px;
-    }
-    .rent {
-      font:
-        bold 32px Georgia,
-        serif;
-    }
-    .offer {
-      padding: 8px;
-      background: #1f12125e;
-      border-radius: 5px;
-      color: #dcc4a5;
-    }
-    &:enabled .offer {
-      background: linear-gradient(#ffe394, #eda94b);
-      color: #422312;
-    }
   }
   .row {
     display: grid;

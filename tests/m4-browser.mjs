@@ -52,9 +52,10 @@ const resume = async () => {
 }
 async function shop(name) {
   await click('科技工坊')
-  const card = p.locator('.card').filter({ hasText: name })
-  await card.getByText('升级', { exact: true }).click()
+  await click(name)
+  await click('升级')
   await click('确认购买')
+  await p.getByText(name + ' 已升至 1 级', { exact: false }).waitFor()
   await click('回到小镇')
 }
 async function auction(active = false) {
@@ -64,10 +65,23 @@ async function auction(active = false) {
   }
   if (active) {
     await p.locator('.lot').first().click()
-    await p.getByText('你 · 旷野油商').waitFor()
+    await p.locator('.lot[data-owner="0"] .flag').filter({ hasText: '$500' }).waitFor()
     await click('模式选择')
     await resume()
+    const first = p.locator('.lot').first()
+    await first.getByText('抢地 $700', { exact: true }).waitFor()
+    await click('竞拍记录')
+    await p
+      .getByRole('dialog')
+      .getByText(/以 \$600 从 旷野油商/)
+      .waitFor()
+    await click('关闭')
     await snap('auction')
+    await first.click()
+    await first
+      .locator('.flag')
+      .filter({ hasText: /你\s+\$700/ })
+      .waitFor()
   }
   for (let i = 0; i < 16; i++) {
     await p.waitForFunction(
@@ -96,6 +110,7 @@ async function leave() {
 }
 try {
   await p.goto(dev.resolvedUrls.local[0] + 'tests/fixture.html?m4')
+  await click('独立局与教学')
   await p.getByRole('dialog').getByRole('button', { name: '进入小镇' }).click()
   await click('模式选择')
   const old = await p.evaluate(() => localStorage.getItem('oil.round'))

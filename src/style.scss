@@ -63,6 +63,14 @@ header {
   }
 }
 .brand {
+  display:flex;
+  align-items:center;
+  gap:.65cqw;
+  background:none;
+  box-shadow:none;
+  border:0;
+  border-radius:0;
+  font-family:inherit;
   color: #ffcd74;
   font-size: 1.7cqw;
   letter-spacing: 0.15cqw;
